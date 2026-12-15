@@ -1,0 +1,448 @@
+(function () {
+  'use strict';
+
+  // ---- Réglages -----------------------------------------------------------
+  // Format officiel (immigration.interieur.gouv.fr) : 40 QCM, 45 min, 28 connaissances + 12 mises en situation, 32 bonnes réponses minimum.
+  var EXAM_KNOW = 28;          // questions de connaissance
+  var EXAM_SIT = 12;           // mises en situation
+  var EXAM_SIZE = EXAM_KNOW + EXAM_SIT;
+  var EXAM_MINUTES = 45;       // durée de l'examen blanc
+  var PASS_MARK = 32;          // bonnes réponses minimum (80 %)
+  var EXPRESS_SIZE = 10;       // quiz express
+  var LS = { hist: 'ec_hist', wrong: 'ec_wrong', stats: 'ec_stats', seen: 'ec_welcome' };
+
+  var THEMES = DATA.themes;
+  var QS = DATA.questions;
+  var SITS = window.SITS || [];
+  var BYID = {};
+  QS.forEach(function (q) { BYID[q.id] = q; });
+  SITS.forEach(function (q) { BYID[q.id] = q; });
+  function answersOf(q) { return q.a || [q.o[0]]; }
+  var $app = document.getElementById('app');
+  var timer = null;
+  var S = null; // session de quiz en cours
+
+  // ---- Icônes (SVG en ligne) ---------------------------------------------
+  var IC = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    book: '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
+    bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    redo: '<path d="M3 12a9 9 0 0115-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 01-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
+    wifi: '<path d="M2 8.8a15 15 0 0120 0M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0"/><path d="M12 20h.01"/><path d="M3 3l18 18"/>',
+    check: '<path d="M20 6L9 17l-5-5"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    cards: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h6"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>'
+  };
+  function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
+
+  // ---- Utilitaires --------------------------------------------------------
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function load(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function fmt(sec) { sec = Math.max(0, sec); var m = Math.floor(sec / 60), s = sec % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+  function on(sel, fn) {
+    Array.prototype.forEach.call($app.querySelectorAll(sel), function (el) { el.addEventListener('click', function () { fn(el); }); });
+  }
+  function dateFr(ts) { var d = new Date(ts); return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(); }
+
+  // Affiche un écran ; si `tab` est donné, ajoute la barre de navigation.
+  function html(h, tab, dock) {
+    $app.className = tab ? 'has-tabs' : (dock ? 'has-dock' : '');
+    if (tab) {
+      var tabs = [['home', 'Accueil', 'home'], ['study', 'Réviser', 'book'], ['browse', 'Questions', 'list']];
+      h += '<nav class="tabbar"><div>' + tabs.map(function (t) {
+        return '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + icon(t[2]) + t[1] + '</button>';
+      }).join('') + '</div></nav>';
+    }
+    $app.innerHTML = h;
+    window.scrollTo(0, 0);
+    if (tab) {
+      on('[data-tab]', function (el) {
+        var t = el.getAttribute('data-tab');
+        if (t !== tab) ({ home: home, study: study, browse: browse })[t]();
+      });
+    }
+  }
+
+  // ---- Données utilisateur ------------------------------------------------
+  function record(id, ok) {
+    var st = load(LS.stats, {});
+    var s = st[id] || { ok: 0, ko: 0 };
+    if (ok) s.ok++; else s.ko++;
+    st[id] = s; save(LS.stats, st);
+    var wrong = load(LS.wrong, []);
+    var i = wrong.indexOf(id);
+    if (!ok && i < 0) wrong.push(id);
+    if (ok && i >= 0) wrong.splice(i, 1);
+    save(LS.wrong, wrong);
+  }
+  function masteredSet() {
+    var st = load(LS.stats, {}), wrong = load(LS.wrong, []), m = {};
+    QS.forEach(function (q) { if (st[q.id] && st[q.id].ok > 0 && wrong.indexOf(q.id) < 0) m[q.id] = true; });
+    return m;
+  }
+
+  // ---- Construction d'une question à choix -------------------------------
+  function makeItem(q) {
+    if (q.o) {
+      return { id: q.id, opts: shuffle(q.o.map(function (t, i) { return { t: t, good: i === 0 }; })), picked: null };
+    }
+    var good = pick(q.a);
+    var pool = (window.DIST && window.DIST[q.id]) || q.d;   // fausses réponses écrites à la main
+    var bad = shuffle(pool).slice(0, 3);
+    var opts = shuffle([{ t: good, good: true }].concat(bad.map(function (t) { return { t: t, good: false }; })));
+    return { id: q.id, opts: opts, picked: null };
+  }
+
+  // ---- Illustration animée : Paris au crépuscule --------------------------
+  function paris() {
+    var seed = 7;
+    function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    function r1(x) { return Math.round(x * 10) / 10; }
+    var s = '<svg class="paris" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Paris au crépuscule : la tour Eiffel, la Seine et un bateau">' +
+      '<defs>' +
+      '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1a4a"/><stop offset=".45" stop-color="#2f45a8"/><stop offset=".78" stop-color="#f2907a"/><stop offset="1" stop-color="#ffc58a"/></linearGradient>' +
+      '<linearGradient id="riv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e98a72"/><stop offset=".5" stop-color="#4a4f9c"/><stop offset="1" stop-color="#141c52"/></linearGradient>' +
+      '<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd9a0" stop-opacity=".75"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></radialGradient>' +
+      '</defs>' +
+      '<rect width="400" height="300" fill="url(#sky)"/>' +
+      '<circle cx="200" cy="248" r="130" fill="url(#glow)"/>';
+    // étoiles
+    for (var i = 0; i < 26; i++) {
+      s += '<circle class="tw" cx="' + r1(rnd() * 400) + '" cy="' + r1(rnd() * 120) + '" r="' + r1(0.6 + rnd() * 1.1) + '" fill="#fff" style="animation-delay:-' + r1(rnd() * 4) + 's;animation-duration:' + r1(2 + rnd() * 3) + 's"/>';
+    }
+    // lune
+    s += '<circle cx="332" cy="52" r="26" fill="#fff6dc" opacity=".16"/><circle cx="332" cy="52" r="13" fill="#fff6dc"/><circle cx="337" cy="49" r="11" fill="#2a3a95" opacity=".35"/>';
+    // nuages
+    [[40, 30, 46, 5], [95, 70, 40, 7], [150, 22, 54, 5.5]].forEach(function (c, k) {
+      s += '<g class="cloud" style="animation-duration:' + (60 + k * 25) + 's;animation-delay:-' + (k * 23) + 's"><g transform="translate(0 ' + c[1] + ')" fill="#fff" opacity="' + (0.13 + k * 0.03) + '">' +
+        '<ellipse cx="0" cy="0" rx="' + c[2] + '" ry="' + c[3] + '"/><ellipse cx="' + (c[2] * 0.4) + '" cy="-' + (c[3] * 0.8) + '" rx="' + (c[2] * 0.5) + '" ry="' + (c[3] * 0.9) + '"/></g></g>';
+    });
+    // immeubles lointains
+    s += '<g fill="#3a3f8f" opacity=".85">';
+    for (var x = 0; x < 400; x += 15) {
+      var h = 16 + rnd() * 24;
+      s += '<rect x="' + x + '" y="' + r1(250 - h) + '" width="16" height="' + r1(h) + '"/>';
+      if (rnd() > 0.55) s += '<path d="M' + x + ' ' + r1(250 - h) + ' l3 -6 h10 l3 6z"/>';
+    }
+    s += '</g>';
+    // tour Eiffel
+    var tower = 'M200 36 L201.5 70 L206 128 L214 128 L214 134 L211 134 L226 190 L233 190 L233 198 L262 250 L240 250 Q236 226 200 214 Q164 226 160 250 L138 250 L167 198 L167 190 L174 190 L189 134 L186 134 L186 128 L194 128 L198.5 70 Z';
+    s += '<path d="' + tower + '" fill="#10173d"/>' +
+      '<g stroke="#3a3f8f" stroke-width=".8" opacity=".8" fill="none"><path d="M196 100h8M192 150h16M186 175h28M180 194h40"/><path d="M194 128l12 22M206 128l-12 22M188 150l22 40M212 150l-22 40"/></g>';
+    function hw(y) { return y < 70 ? 1.5 * (y - 36) / 34 : y < 128 ? 1.5 + 4.5 * (y - 70) / 58 : y < 190 ? 11 + 15 * (y - 134) / 56 : 33; }
+    for (var k = 0; k < 20; k++) {
+      var y = 44 + rnd() * 150, w = hw(y) * 0.8, x2 = 200 + (rnd() * 2 - 1) * w;
+      s += '<circle class="tw sp" cx="' + r1(x2) + '" cy="' + r1(y) + '" r="1.3" fill="#ffe7a3" style="animation-delay:-' + r1(rnd() * 2) + 's;animation-duration:' + r1(1.2 + rnd() * 1.4) + 's"/>';
+    }
+    for (var m = 0; m < 8; m++) {
+      var y2 = 204 + rnd() * 40, o = 33 + (y2 - 198) / 52 * 29 - 4 - rnd() * 7, sg = rnd() > 0.5 ? 1 : -1;
+      s += '<circle class="tw sp" cx="' + r1(200 + sg * o) + '" cy="' + r1(y2) + '" r="1.3" fill="#ffe7a3" style="animation-delay:-' + r1(rnd() * 2) + 's;animation-duration:' + r1(1.2 + rnd() * 1.4) + 's"/>';
+    }
+    s += '<circle cx="200" cy="34" r="2.2" fill="#ffd6a0" class="beacon"/>';
+    // immeubles proches (gauche et droite)
+    s += '<g fill="#111846">';
+    var wins = '';
+    [[-4, 110], [290, 404]].forEach(function (zone) {
+      for (var bx = zone[0]; bx < zone[1]; bx += 22) {
+        var bh = 38 + rnd() * 34, bw = 21;
+        s += '<rect x="' + bx + '" y="' + r1(250 - bh) + '" width="' + bw + '" height="' + r1(bh) + '"/><path d="M' + bx + ' ' + r1(250 - bh) + ' l4 -8 h' + (bw - 8) + ' l4 8z"/>';
+        for (var wy = 250 - bh + 6; wy < 240; wy += 10) for (var wx = bx + 4; wx < bx + bw - 4; wx += 7) {
+          if (rnd() > 0.6) wins += '<rect class="tw win" x="' + r1(wx) + '" y="' + r1(wy) + '" width="3" height="4.5" rx=".6" fill="#ffd98a" style="animation-delay:-' + r1(rnd() * 6) + 's;animation-duration:' + r1(4 + rnd() * 5) + 's"/>';
+        }
+      }
+    });
+    s += '</g>' + wins;
+    // Seine
+    s += '<rect y="250" width="400" height="50" fill="url(#riv)"/>';
+    for (var q = 0; q < 9; q++) {
+      s += '<rect class="wave" x="' + r1(rnd() * 360) + '" y="' + r1(256 + rnd() * 38) + '" width="' + r1(14 + rnd() * 26) + '" height="1.4" rx=".7" fill="#ffd9a0" opacity="' + r1(0.2 + rnd() * 0.3) + '" style="animation-delay:-' + r1(rnd() * 3) + 's;animation-duration:' + r1(2.5 + rnd() * 2) + 's"/>';
+    }
+    s += '<rect x="196" y="252" width="8" height="40" fill="#ffd9a0" opacity=".12"/>';
+    // bateau-mouche
+    s += '<g class="boat"><g transform="translate(0 262)"><path d="M0 8 L46 8 L40 15 L6 15 Z" fill="#0b1236"/><rect x="6" y="0" width="32" height="8" rx="2" fill="#1a2260"/>' +
+      '<rect x="10" y="2" width="4" height="3" fill="#ffd98a"/><rect x="17" y="2" width="4" height="3" fill="#ffd98a"/><rect x="24" y="2" width="4" height="3" fill="#ffd98a"/><rect x="31" y="2" width="4" height="3" fill="#ffd98a"/>' +
+      '<ellipse cx="23" cy="17" rx="26" ry="1.6" fill="#ffd9a0" opacity=".3"/></g></g>';
+    return s + '</svg>';
+  }
+
+  // ---- Écran de bienvenue (page d'accueil de l'app) -----------------------
+  function welcome() {
+    stopTimer(); S = null;
+    html(
+      '<div class="welcome"><div>' +
+      '<div class="scene">' + paris() + '<div class="scene-fade"></div><div class="flag"><i></i><i></i><i></i></div></div>' +
+      '<div class="wtitle"><h1>Examen civique</h1><p>Préparez l’examen de la carte de résident, à votre rythme.</p></div>' +
+      '<div class="wgrid">' +
+      '<div class="wchip"><span>' + icon('cards') + '</span>' + QS.length + ' questions</div>' +
+      '<div class="wchip"><span>' + icon('timer') + '</span>Examens blancs</div>' +
+      '<div class="wchip"><span>' + icon('redo') + '</span>Suivi des erreurs</div>' +
+      '<div class="wchip"><span>' + icon('wifi') + '</span>Sans internet</div>' +
+      '</div></div>' +
+      '<div class="cta-wrap"><button class="cta" id="go">Commencer</button></div></div>'
+    );
+    on('#go', function () { save(LS.seen, 1); home(); });
+  }
+
+  // ---- Accueil ------------------------------------------------------------
+  function home() {
+    stopTimer(); S = null;
+    var hist = load(LS.hist, []);
+    var wrong = load(LS.wrong, []).filter(function (id) { return BYID[id]; });
+    var m = masteredSet(), nm = Object.keys(m).length;
+    var pct = Math.round(nm / QS.length * 100);
+    var last = hist.length ? hist[hist.length - 1] : null;
+    var best = hist.reduce(function (a, h) { return Math.max(a, Math.round(h.score / h.total * 100)); }, 0);
+    var C = 2 * Math.PI * 42, off = C * (1 - nm / QS.length);
+    var msg = nm === 0 ? 'Lancez un premier quiz pour commencer.' : (pct >= 80 ? 'Excellent niveau, continuez !' : (pct >= 40 ? 'Belle progression.' : 'C’est un bon début.'));
+    var h = '<div class="greet"><div><h1>Bonjour</h1><p class="sub" style="margin:0">Carte de résident · ' + QS.length + ' questions</p></div><div class="flag"><i></i><i></i><i></i></div></div>' +
+      '<div class="prog"><div class="ring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" cx="50" cy="50" r="42" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg><b>' + pct + '%</b></div>' +
+      '<div class="progtxt"><h3>' + nm + ' / ' + QS.length + ' maîtrisées</h3><p>' + msg + '</p>' +
+      '</div><div class="stats wide"><div class="stat"><b>' + hist.length + '</b>examens</div><div class="stat"><b>' + (last ? Math.round(last.score / last.total * 100) + '%' : '–') + '</b>dernier</div><div class="stat"><b>' + (hist.length ? best + '%' : '–') + '</b>meilleur</div></div></div>' +
+      '<button class="act main" id="exam"><div class="ic">' + icon('timer') + '</div><div><b>Examen blanc</b><span>' + EXAM_SIZE + ' questions · ' + EXAM_MINUTES + ' min · format officiel</span></div><div class="chev">' + icon('chev') + '</div></button>' +
+      '<button class="act" id="sits"><div class="ic">' + icon('cards') + '</div><div><b>Mises en situation</b><span>' + SITS.length + ' cas concrets expliqués</span></div><div class="chev">' + icon('chev') + '</div></button>' +
+      '<div class="grid2"><button class="act" id="express"><div class="ic">' + icon('bolt') + '</div><div><b>Quiz express</b><span>' + EXPRESS_SIZE + ' questions</span></div></button>' +
+      '<button class="act" id="wrong"' + (wrong.length ? '' : ' disabled') + '><div class="ic">' + icon('redo') + '</div><div><b>Mes erreurs</b><span>' + wrong.length + ' à revoir</span></div></button></div>';
+    if (hist.length) {
+      h += '<h2>Derniers examens</h2><div class="card">' + hist.slice(-3).reverse().map(function (x) {
+        var p = Math.round(x.score / x.total * 100);
+        return '<div class="hrow"><span>' + dateFr(x.d) + ' · ' + fmt(x.secs) + '</span><span class="chip ' + (x.score >= PASS_MARK && x.total === EXAM_SIZE ? 'good' : p >= 60 ? 'mid' : 'low') + '">' + x.score + '/' + x.total + ' · ' + p + '%</span></div>';
+      }).join('') + '</div><button class="back" id="reset">Effacer ma progression</button>';
+    }
+    h += '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste CR). Les mises en situation officielles ne sont pas publiées : celles de l’app sont rédigées pour s’entraîner. Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les fausses réponses des QCM sont générées automatiquement : elles ne sont pas officielles.</p>';
+    html(h, 'home');
+    on('#exam', startExam);
+    on('#sits', function () { startPractice('Mises en situation', shuffle(SITS)); });
+    on('#express', function () { startPractice('Quiz express', shuffle(QS).slice(0, EXPRESS_SIZE)); });
+    on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
+    on('#reset', function () {
+      if (confirm('Effacer l’historique, les statistiques et la liste des erreurs ?')) {
+        [LS.hist, LS.wrong, LS.stats].forEach(function (k) { localStorage.removeItem(k); });
+        home();
+      }
+    });
+  }
+
+  // ---- Réviser (thèmes) ---------------------------------------------------
+  function study() {
+    var m = masteredSet(), st = load(LS.stats, {}), wr = load(LS.wrong, []);
+    function done(q) { return !!(st[q.id] && st[q.id].ok > 0 && wr.indexOf(q.id) < 0); }
+    function card(attr, title, k, total, sub) {
+      return '<button class="theme-card" ' + attr + '><div class="t"><span>' + esc(title) + '</span><span class="chip">' + k + '/' + total + '</span></div>' +
+        '<div class="bar"><i style="width:' + Math.round(k / Math.max(1, total) * 100) + '%"></i></div><small>' + sub + '</small></button>';
+    }
+    var h = '<h1>Réviser</h1><p class="sub">Choisissez un thème : la correction s’affiche après chaque question.</p><h2 class="first">Questions de connaissance</h2>';
+    THEMES.forEach(function (t, i) {
+      var qs = QS.filter(function (q) { return q.t === i; }), k = qs.filter(function (q) { return m[q.id]; }).length;
+      h += card('data-t="' + i + '"', t, k, qs.length, qs.length + ' questions · ' + k + ' maîtrisées');
+    });
+    h += card('id="all"', 'Tous les thèmes mélangés', Object.keys(m).length, QS.length, 'Parcours complet dans un ordre aléatoire');
+    h += '<h2>Mises en situation</h2>';
+    h += card('id="sitcard"', 'Toutes les situations', SITS.filter(done).length, SITS.length, SITS.length + ' cas concrets · conduite à tenir et explications');
+    THEMES.forEach(function (t, i) {
+      var ss = SITS.filter(function (q) { return q.t === i; }), k = ss.filter(done).length;
+      h += card('data-s="' + i + '"', t, k, ss.length, ss.length + ' mises en situation');
+    });
+    html(h, 'study');
+    on('[data-t]', function (el) {
+      var i = +el.getAttribute('data-t');
+      startPractice(THEMES[i], shuffle(QS.filter(function (q) { return q.t === i; })));
+    });
+    on('[data-s]', function (el) {
+      var i = +el.getAttribute('data-s');
+      startPractice('Situations : ' + THEMES[i], shuffle(SITS.filter(function (q) { return q.t === i; })));
+    });
+    on('#sitcard', function () { startPractice('Mises en situation', shuffle(SITS)); });
+    on('#all', function () { startPractice('Tous les thèmes', shuffle(QS)); });
+  }
+
+  // ---- Démarrage d'une session -------------------------------------------
+  function startExam() {
+    stopTimer();
+    var qs = shuffle(shuffle(QS).slice(0, EXAM_KNOW).concat(shuffle(SITS).slice(0, EXAM_SIT)));
+    S = { mode: 'exam', title: 'Examen blanc', items: qs.map(makeItem), i: 0, start: Date.now(), deadline: Date.now() + EXAM_MINUTES * 60000 };
+    timer = setInterval(tick, 1000);
+    renderQ();
+  }
+  function startPractice(title, qs) {
+    stopTimer();
+    if (!qs.length) { home(); return; }
+    S = { mode: 'practice', title: title, items: qs.map(makeItem), i: 0, start: Date.now(), revealed: false };
+    renderQ();
+  }
+  function tick() {
+    if (!S || S.mode !== 'exam') return stopTimer();
+    var left = Math.round((S.deadline - Date.now()) / 1000);
+    var el = document.getElementById('clock');
+    if (el) { el.textContent = '' + fmt(left); el.className = 'pill' + (left < 300 ? ' warn' : ''); }
+    if (left <= 0) finish(true);
+  }
+
+  // ---- Affichage d'une question ------------------------------------------
+  function renderQ() {
+    var it = S.items[S.i], q = BYID[it.id], n = S.items.length;
+    var exam = S.mode === 'exam';
+    var revealed = !exam && S.revealed;
+    var h = '<div class="top"><button class="back" id="quit">‹ Quitter</button>' +
+      (exam ? '<span id="clock" class="pill">' + fmt(Math.round((S.deadline - Date.now()) / 1000)) + '</span>' : '<span class="pill">' + esc(S.title) + '</span>') + '</div>' +
+      '<div class="qbar" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + S.i + '"><i style="width:' + Math.round((S.i + (revealed ? 1 : 0)) / n * 100) + '%"></i></div>' +
+      '<div class="qmeta"><span>' + (q.s ? 'Mise en situation' : 'Question') + ' ' + (S.i + 1) + ' / ' + n + '</span>' +
+        (exam ? '<span>' + S.items.filter(function (x) { return x.picked !== null; }).length + ' répondue' + (S.items.filter(function (x) { return x.picked !== null; }).length > 1 ? 's' : '') + '</span>' : '') + '</div>' +
+      '<div class="theme">' + esc(THEMES[q.t]) + '</div>' +
+      (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
+      '<div class="q">' + esc(q.q) + '</div>';
+    it.opts.forEach(function (o, k) {
+      var cls = 'opt';
+      if (revealed) { if (o.good) cls += ' good'; else if (it.picked === k) cls += ' bad'; }
+      else if (it.picked === k) cls += ' sel';
+      var badge = revealed && o.good ? icon('check') : (revealed && it.picked === k ? icon('x') : 'ABCD'[k]);
+      h += '<button class="' + cls + '" data-k="' + k + '"' + (revealed ? ' disabled' : '') + ' aria-label="Réponse ' + 'ABCD'[k] + (revealed && o.good ? ', bonne réponse' : '') + (revealed && it.picked === k && !o.good ? ', votre réponse, fausse' : '') + '"><b>' + badge + '</b><span>' + esc(o.t) + '</span></button>';
+    });
+    if (revealed) {
+      var ok = it.opts[it.picked].good;
+      h += '<div class="fb ' + (ok ? 'ok' : 'ko') + '" role="status" aria-live="polite"><b class="fbt">' + icon(ok ? 'check' : 'x') + (ok ? 'Bonne réponse' : 'Mauvaise réponse') + '</b>';
+      var shown = it.opts.filter(function (o) { return o.good; })[0].t;
+      var others = answersOf(q).filter(function (a) { return a !== shown; });
+      if (others.length) {
+        h += '<div style="margin-top:6px;color:var(--ink)">Autre' + (others.length > 1 ? 's réponses acceptables' : ' réponse acceptable') + ' :</div><ul class="ans">' +
+          others.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>';
+      }
+      if (q.e) h += '<div style="margin-top:6px;color:var(--ink)">À retenir : ' + esc(q.e) + '</div>';
+      if (q.v === 0) h += '<div style="margin-top:6px;color:var(--mut);font-size:14px">Remarque : ce point n’est pas détaillé dans les fiches officielles, à vérifier.</div>';
+      h += '</div>';
+    }
+    var last = S.i === n - 1;
+    var canNext = exam ? it.picked !== null : revealed;
+    var label = exam ? (last ? 'Terminer l’examen' : 'Suivant') : (revealed ? (last ? 'Voir le résultat' : 'Suivant') : 'Choisissez une réponse');
+    h += '<div class="dock"><div class="in">' + (exam && S.i > 0 ? '<button class="btn ghost" id="prev">Précédente</button>' : '') +
+      '<button class="btn primary" id="next"' + (canNext ? '' : ' disabled') + '>' + label + '</button></div></div>';
+    html(h, null, true);
+    if (revealed) { var fbEl = document.querySelector('.fb'); if (fbEl && fbEl.scrollIntoView) fbEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+
+    on('#quit', function () { if (confirm('Quitter ? La session en cours sera perdue.')) home(); });
+    on('[data-k]', function (el) {
+      var k = +el.getAttribute('data-k');
+      it.picked = k;
+      if (!exam) { S.revealed = true; record(it.id, it.opts[k].good); }
+      var y = window.scrollY;
+      renderQ();
+      if (exam) window.scrollTo(0, y);
+    });
+    on('#next', function () {
+      if (last) return finish(false);
+      S.i++; S.revealed = false; renderQ();
+    });
+    on('#prev', function () { S.i--; renderQ(); });
+  }
+
+  // ---- Résultat -----------------------------------------------------------
+  function finish(timeout) {
+    stopTimer();
+    var items = S.items, total = items.length;
+    var score = items.filter(function (it) { return it.picked !== null && it.opts[it.picked].good; }).length;
+    var secs = Math.round((Date.now() - S.start) / 1000);
+    if (S.mode === 'exam') {
+      items.forEach(function (it) { record(it.id, it.picked !== null && it.opts[it.picked].good); });
+      var hist = load(LS.hist, []);
+      hist.push({ d: Date.now(), score: score, total: total, secs: secs });
+      save(LS.hist, hist);
+    }
+    var pct = Math.round(score / total * 100);
+    var verdict = pct >= 80 ? 'Excellent résultat !' : pct >= 60 ? 'Bien, encore un effort.' : 'À retravailler, courage !';
+    var isExam = S.mode === 'exam' && total === EXAM_SIZE, pass = score >= PASS_MARK;
+    var kS = 0, kT = 0, sS = 0, sT = 0;
+    items.forEach(function (it) {
+      var good = it.picked !== null && it.opts[it.picked].good;
+      if (BYID[it.id].s) { sT++; if (good) sS++; } else { kT++; if (good) kS++; }
+    });
+    var badge = isExam ? '<div class="verdict ' + (pass ? 'ok' : 'ko') + '">' + icon(pass ? 'check' : 'x') + (pass ? 'Examen réussi' : 'Examen non réussi') + '</div>' : '<div class="verdict">Session terminée</div>';
+    var parts = '<div class="stats"><div class="stat"><b>' + kS + '/' + kT + '</b>connaissance</div>' + (sT ? '<div class="stat"><b>' + sS + '/' + sT + '</b>situations</div>' : '') + (isExam ? '<div class="stat"><b>' + PASS_MARK + '</b>à obtenir</div>' : '') + '</div>';
+    html('<div class="top"><button class="back" id="home">‹ Accueil</button></div>' +
+      '<div class="res">' + badge + (timeout ? '<p>Temps écoulé</p>' : '') +
+      '<div class="score">' + score + ' / ' + total + '</div><p>' + pct + ' % · durée ' + fmt(secs) + '</p>' + parts + '<p class="msg">' + verdict + '</p></div>' +
+      '<div class="row"><button class="btn primary" id="again">Recommencer</button><button class="btn" id="wrongs">Voir les erreurs</button></div><div id="rev"></div>');
+    var mode = S.mode, title = S.title, src = items.map(function (it) { return BYID[it.id]; });
+    on('#home', home);
+    on('#again', function () { if (mode === 'exam') startExam(); else startPractice(title, shuffle(src)); });
+    var only = false;
+    on('#wrongs', function (el) { only = !only; el.textContent = only ? 'Tout voir' : 'Voir les erreurs'; showReview(items, only); });
+    showReview(items, false);
+  }
+  function showReview(items, onlyWrong) {
+    var out = '<h2>Correction</h2>';
+    items.forEach(function (it, n) {
+      var q = BYID[it.id];
+      var ok = it.picked !== null && it.opts[it.picked].good;
+      if (onlyWrong && ok) return;
+      out += '<div class="rev ' + (ok ? 'ok' : 'ko') + '"><div class="theme">' + (n + 1) + '. ' + (ok ? 'Correct' : 'Incorrect') + (q.s ? ' · mise en situation' : '') + '</div>' +
+        (q.s ? '<div class="sub" style="margin:2px 0 4px">' + esc(q.s) + '</div>' : '') +
+        '<div><b>' + esc(q.q) + '</b></div>';
+      if (it.picked === null) out += '<div class="sub">Pas de réponse</div>';
+      else if (!ok) out += '<div class="sub">Votre réponse : ' + esc(it.opts[it.picked].t) + '</div>';
+      var A = answersOf(q);
+      out += '<div>Réponse' + (A.length > 1 ? 's acceptables' : ' attendue') + ' :</div><ul class="ans">' +
+        A.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' + (q.e ? '<div class="sub" style="margin:4px 0 0">À retenir : ' + esc(q.e) + '</div>' : '') + (q.v === 0 ? '<div class="sub" style="margin:4px 0 0">Remarque : point non détaillé dans les fiches officielles.</div>' : '') + '</div>';
+    });
+    if (onlyWrong && out === '<h2>Correction</h2>') out += '<p class="sub">Aucune erreur, bravo !</p>';
+    document.getElementById('rev').innerHTML = out;
+  }
+
+  // ---- Toutes les questions ----------------------------------------------
+  function browse() {
+    var type = 'all', theme = -1;   // type : all | know | sit ; theme : -1 = tous
+    var TYPES = [['all', 'Tout'], ['know', 'Connaissance'], ['sit', 'Situations']];
+    html('<h1>Questions</h1><p class="sub">' + QS.length + ' questions officielles et ' + SITS.length + ' mises en situation.</p>' +
+      '<input type="search" id="s" placeholder="Rechercher un mot…" autocomplete="off">' +
+      '<div class="seg" id="types" role="group" aria-label="Type de question"></div><div class="chips" id="themes"></div><div id="list"></div>', 'browse');
+    var $s = document.getElementById('s'), $l = document.getElementById('list');
+    var $ty = document.getElementById('types'), $th = document.getElementById('themes');
+    function norm(x) { return x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function draw() {
+      var term = norm($s.value.trim());
+      var pool = type === 'know' ? QS : type === 'sit' ? SITS : QS.concat(SITS);
+      var rows = pool.filter(function (q) {
+        if (theme >= 0 && q.t !== theme) return false;
+        return !term || norm((q.s || '') + ' ' + q.q + ' ' + answersOf(q).join(' ')).indexOf(term) >= 0;
+      });
+      $l.innerHTML = '<p class="sub">' + rows.length + ' résultat' + (rows.length > 1 ? 's' : '') + '</p>' + rows.map(function (q) {
+        return '<details class="card"><summary>' + (q.s ? '<span class="chip">Situation</span> ' + esc(q.s) : esc(q.q)) + '</summary>' +
+          (q.s ? '<p style="margin:8px 0 0"><b>' + esc(q.q) + '</b></p>' : '') + '<ul class="ans">' +
+          answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
+          (q.e ? '<p class="sub" style="margin:6px 0 0">À retenir : ' + esc(q.e) + '</p>' : '') + (q.v === 0 ? '<p class="sub" style="margin:6px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '') + '</details>';
+      }).join('');
+    }
+    function chips($box, items, isOn, pickFn) {
+      $box.innerHTML = items.map(function (it) { return '<button data-v="' + it[0] + '" class="' + (isOn(it[0]) ? 'on' : '') + '">' + esc(it[1]) + '</button>'; }).join('');
+      Array.prototype.forEach.call($box.querySelectorAll('button'), function (b) {
+        b.addEventListener('click', function () { pickFn(b.getAttribute('data-v')); drawAll(); });
+      });
+    }
+    function drawAll() {
+      chips($ty, TYPES, function (v) { return v === type; }, function (v) { type = v; });
+      chips($th, [['-1', 'Tous les thèmes']].concat(THEMES.map(function (t, i) { return [String(i), t]; })), function (v) { return +v === theme; }, function (v) { theme = +v; });
+      draw();
+    }
+    $s.addEventListener('input', draw);
+    drawAll();
+  }
+
+  // ---- Démarrage ----------------------------------------------------------
+  if (/[?&]welcome\b/.test(location.search) || !load(LS.seen, 0)) welcome(); else home();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
