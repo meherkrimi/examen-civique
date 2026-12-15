@@ -9,7 +9,7 @@
   var EXAM_MINUTES = 45;       // durée de l'examen blanc
   var PASS_MARK = 32;          // bonnes réponses minimum (80 %)
   var EXPRESS_SIZE = 10;       // quiz express
-  var LS = { hist: 'ec_hist', wrong: 'ec_wrong', stats: 'ec_stats', seen: 'ec_welcome' };
+  var LS = { hist: 'ec_hist', wrong: 'ec_wrong', stats: 'ec_stats', seen: 'ec_welcome', viewed: 'ec_viewed' };
 
   var THEMES = DATA.themes;
   var QS = DATA.questions;
@@ -34,7 +34,8 @@
     check: '<path d="M20 6L9 17l-5-5"/>',
     chev: '<path d="M9 6l6 6-6 6"/>',
     cards: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h6"/>',
-    x: '<path d="M6 6l12 12M18 6L6 18"/>'
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    play: '<path d="M7 4l13 8-13 8z"/>'
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
 
@@ -231,7 +232,7 @@
     on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
     on('#reset', function () {
       if (confirm('Effacer l’historique, les statistiques et la liste des erreurs ?')) {
-        [LS.hist, LS.wrong, LS.stats].forEach(function (k) { localStorage.removeItem(k); });
+        [LS.hist, LS.wrong, LS.stats, LS.viewed].forEach(function (k) { localStorage.removeItem(k); });
         home();
       }
     });
@@ -402,28 +403,77 @@
   }
 
   // ---- Toutes les questions ----------------------------------------------
+  var BR = { type: 'all', theme: -1, view: 'all', term: '' };   // filtres conservés en revenant de la lecture
+  function viewedMap() { return load(LS.viewed, {}); }
+  function markViewed(id, v) { var m = viewedMap(); if (v) m[id] = 1; else delete m[id]; save(LS.viewed, m); }
+  function answersHtml(q) {
+    return (q.s ? '<p style="margin:8px 0 0"><b>' + esc(q.q) + '</b></p>' : '') + '<ul class="ans">' +
+      answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
+      (q.e ? '<p class="sub" style="margin:6px 0 0">À retenir : ' + esc(q.e) + '</p>' : '') +
+      (q.v === 0 ? '<p class="sub" style="margin:6px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '');
+  }
+
+  // Lecture : affiche la question et les bonnes réponses, une par une.
+  function reader(rows, i) {
+    var q = rows[i], n = rows.length, seen = !!viewedMap()[q.id], last = i === n - 1;
+    markViewed(q.id, true);
+    var h = '<div class="top"><button class="back" id="quit">‹ Retour</button><span class="pill">Lecture</span></div>' +
+      '<div class="qbar" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + (i + 1) + '"><i style="width:' + Math.round((i + 1) / n * 100) + '%"></i></div>' +
+      '<div class="qmeta"><span>' + (q.s ? 'Mise en situation' : 'Question') + ' ' + (i + 1) + ' / ' + n + '</span><span>' + (seen ? 'Déjà vue' : 'Nouvelle') + '</span></div>' +
+      '<div class="theme">' + esc(THEMES[q.t]) + '</div>' +
+      (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
+      '<div class="q">' + esc(q.q) + '</div>' +
+      '<div class="fb ok" role="status"><b class="fbt">' + icon('check') + 'Réponse' + (answersOf(q).length > 1 ? 's acceptables' : ' attendue') + '</b>' +
+      '<ul class="ans">' + answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
+      (q.e ? '<div style="margin-top:6px;color:var(--ink)">À retenir : ' + esc(q.e) + '</div>' : '') +
+      (q.v === 0 ? '<div style="margin-top:6px;color:var(--mut);font-size:14px">Remarque : point non détaillé dans les fiches officielles.</div>' : '') + '</div>' +
+      '<div class="dock"><div class="in">' + (i > 0 ? '<button class="btn ghost" id="prev">Précédente</button>' : '') +
+      '<button class="btn primary" id="next">' + (last ? 'Terminer' : 'Suivant') + '</button></div></div>';
+    html(h, null, true);
+    on('#quit', browse);
+    on('#prev', function () { reader(rows, i - 1); });
+    on('#next', function () { if (last) browse(); else reader(rows, i + 1); });
+  }
+
   function browse() {
-    var type = 'all', theme = -1;   // type : all | know | sit ; theme : -1 = tous
+    var VIEWS = [['all', 'Toutes'], ['new', 'Non vues'], ['seen', 'Vues']];
     var TYPES = [['all', 'Tout'], ['know', 'Connaissance'], ['sit', 'Situations']];
     html('<h1>Questions</h1><p class="sub">' + QS.length + ' questions officielles et ' + SITS.length + ' mises en situation.</p>' +
-      '<input type="search" id="s" placeholder="Rechercher un mot…" autocomplete="off">' +
-      '<div class="seg" id="types" role="group" aria-label="Type de question"></div><div class="chips" id="themes"></div><div id="list"></div>', 'browse');
-    var $s = document.getElementById('s'), $l = document.getElementById('list');
-    var $ty = document.getElementById('types'), $th = document.getElementById('themes');
+      '<input type="search" id="s" placeholder="Rechercher un mot…" autocomplete="off" value="' + esc(BR.term) + '">' +
+      '<div class="seg" id="types" role="group" aria-label="Type de question"></div>' +
+      '<div class="seg" id="views" role="group" aria-label="État de la question"></div>' +
+      '<div class="chips" id="themes"></div><button class="btn primary" id="play"></button><div id="list"></div>', 'browse');
+    var $s = document.getElementById('s'), $l = document.getElementById('list'), $p = document.getElementById('play');
+    var $ty = document.getElementById('types'), $vw = document.getElementById('views'), $th = document.getElementById('themes');
+    var rows = [];
     function norm(x) { return x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
-    function draw() {
-      var term = norm($s.value.trim());
-      var pool = type === 'know' ? QS : type === 'sit' ? SITS : QS.concat(SITS);
-      var rows = pool.filter(function (q) {
-        if (theme >= 0 && q.t !== theme) return false;
+    function pool() { return BR.type === 'know' ? QS : BR.type === 'sit' ? SITS : QS.concat(SITS); }
+    function baseRows() {
+      var term = norm(BR.term.trim());
+      return pool().filter(function (q) {
+        if (BR.theme >= 0 && q.t !== BR.theme) return false;
         return !term || norm((q.s || '') + ' ' + q.q + ' ' + answersOf(q).join(' ')).indexOf(term) >= 0;
       });
-      $l.innerHTML = '<p class="sub">' + rows.length + ' résultat' + (rows.length > 1 ? 's' : '') + '</p>' + rows.map(function (q) {
-        return '<details class="card"><summary>' + (q.s ? '<span class="chip">Situation</span> ' + esc(q.s) : esc(q.q)) + '</summary>' +
-          (q.s ? '<p style="margin:8px 0 0"><b>' + esc(q.q) + '</b></p>' : '') + '<ul class="ans">' +
-          answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
-          (q.e ? '<p class="sub" style="margin:6px 0 0">À retenir : ' + esc(q.e) + '</p>' : '') + (q.v === 0 ? '<p class="sub" style="margin:6px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '') + '</details>';
+    }
+    function draw() {
+      var vm = viewedMap(), base = baseRows();
+      var nSeen = base.filter(function (q) { return vm[q.id]; }).length;
+      VIEWS[0][1] = 'Toutes (' + base.length + ')'; VIEWS[1][1] = 'Non vues (' + (base.length - nSeen) + ')'; VIEWS[2][1] = 'Vues (' + nSeen + ')';
+      chips($vw, VIEWS, function (v) { return v === BR.view; }, function (v) { BR.view = v; });
+      rows = base.filter(function (q) { return BR.view === 'all' || (BR.view === 'seen') === !!vm[q.id]; });
+      $p.disabled = !rows.length;
+      $p.innerHTML = icon('play') + ' Lecture' + (rows.length ? ' · ' + rows.length + ' question' + (rows.length > 1 ? 's' : '') : '');
+      $l.innerHTML = '<p class="sub">' + rows.length + ' résultat' + (rows.length > 1 ? 's' : '') + '</p>' + rows.map(function (q, k) {
+        return '<details class="card" data-id="' + q.id + '"><summary>' + (q.s ? '<span class="chip">Situation</span> ' : '') +
+          '<span class="chip ' + (vm[q.id] ? 'good' : 'mid') + '" data-st>' + (vm[q.id] ? 'Vue' : 'Non vue') + '</span> ' + esc(q.s || q.q) + '</summary>' + answersHtml(q) + '</details>';
       }).join('');
+      Array.prototype.forEach.call($l.querySelectorAll('details'), function (d) {
+        d.addEventListener('toggle', function () {
+          if (!d.open) return;
+          markViewed(d.getAttribute('data-id'), true);   // ouvrir une carte la marque comme vue (sans redessiner la liste)
+          var st = d.querySelector('[data-st]'); st.className = 'chip good'; st.textContent = 'Vue';
+        });
+      });
     }
     function chips($box, items, isOn, pickFn) {
       $box.innerHTML = items.map(function (it) { return '<button data-v="' + it[0] + '" class="' + (isOn(it[0]) ? 'on' : '') + '">' + esc(it[1]) + '</button>'; }).join('');
@@ -432,11 +482,12 @@
       });
     }
     function drawAll() {
-      chips($ty, TYPES, function (v) { return v === type; }, function (v) { type = v; });
-      chips($th, [['-1', 'Tous les thèmes']].concat(THEMES.map(function (t, i) { return [String(i), t]; })), function (v) { return +v === theme; }, function (v) { theme = +v; });
+      chips($ty, TYPES, function (v) { return v === BR.type; }, function (v) { BR.type = v; });
+      chips($th, [['-1', 'Tous les thèmes']].concat(THEMES.map(function (t, i) { return [String(i), t]; })), function (v) { return +v === BR.theme; }, function (v) { BR.theme = +v; });
       draw();
     }
-    $s.addEventListener('input', draw);
+    $s.addEventListener('input', function () { BR.term = $s.value; draw(); });
+    on('#play', function () { if (rows.length) reader(rows.slice(), 0); });
     drawAll();
   }
 
