@@ -27,7 +27,7 @@
     QS = LV.data.questions;
     BYID = {};
     QS.concat(SITS).forEach(function (q) { BYID[q.id] = q; });
-    ['hist', 'wrong', 'stats', 'viewed', 'cards'].forEach(function (k) { LS[k] = lsKey(k, LV.id); });
+    ['hist', 'wrong', 'stats', 'viewed', 'cards', 'srs', 'fav', 'today', 'examdate'].forEach(function (k) { LS[k] = lsKey(k, LV.id); });
   }
   setLevel(load(LS.level, 'cr'));
   // Change de parcours et remet les filtres des écrans à zéro.
@@ -87,6 +87,7 @@
     flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
     volume: '<path d="M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 010 8"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+    star: '<path d="M12 3l2.800 5.700 6.200.900-4.500 4.400 1.100 6.200L12 17.300l-5.600 2.900 1.100-6.200L3 9.600l6.200-.900z"/>',
     okc: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
     tag: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
     shuffle: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'
@@ -135,12 +136,118 @@
     }
   }
 
+  // ---- Révision espacée : une question ratée revient après 1, 3 puis 7 jours
+  var GAPS = [1, 3, 7];
+  function inDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return dayKey(d); }
+  function schedule(id, ok) {
+    var m = load(LS.srs, {}), e = m[id];
+    if (!ok) m[id] = { s: 0, d: inDays(GAPS[0]) };
+    else if (e && e.d <= dayKey()) {
+      if (e.s + 1 >= GAPS.length) delete m[id]; else m[id] = { s: e.s + 1, d: inDays(GAPS[e.s + 1]) };
+    } else return;
+    save(LS.srs, m);
+  }
+  function dueIds() { var m = load(LS.srs, {}), t = dayKey(); return Object.keys(m).filter(function (id) { return BYID[id] && m[id].d <= t; }); }
+  function startReview() { startPractice('Révision du jour', shuffle(dueIds()).map(function (id) { return BYID[id]; })); }
+
+  // ---- Date de l'examen et objectif quotidien ------------------------------
+  function todayCount() { var t = load(LS.today, null); return t && t.d === dayKey() ? t.n : 0; }
+  function countToday() { save(LS.today, { d: dayKey(), n: todayCount() + 1 }); }
+  function goal() {
+    var v = load(LS.examdate, '');
+    if (!v) return null;
+    var p = v.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), n = new Date();
+    var left = Math.round((d - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000);
+    if (left < 0) return null;
+    var todo = QS.length - Object.keys(masteredSet()).length;
+    return { left: left, per: Math.max(10, Math.ceil(todo / Math.max(1, left))), done: todayCount() };
+  }
+
+  // ---- Favoris ------------------------------------------------------------
+  function favs() { return load(LS.fav, []); }
+  function isFav(id) { return favs().indexOf(id) >= 0; }
+  function favBtn(id) {
+    var on_ = isFav(id);
+    return '<button class="favb' + (on_ ? ' on' : '') + '" data-fav="' + id + '" aria-pressed="' + on_ + '">' + icon('star') + '<span>' + (on_ ? 'Favori' : 'Ajouter aux favoris') + '</span></button>';
+  }
+  $app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-fav]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var id = b.getAttribute('data-fav'); if (/^\d+$/.test(id)) id = +id;
+    var list = favs(), i = list.indexOf(id);
+    if (i < 0) list.push(id); else list.splice(i, 1);
+    save(LS.fav, list);
+    b.className = 'favb' + (i < 0 ? ' on' : ''); b.setAttribute('aria-pressed', i < 0);
+    b.querySelector('span').textContent = i < 0 ? 'Favori' : 'Ajouter aux favoris';
+  });
+
+  // ---- Taille du texte -----------------------------------------------------
+  function applyTextSize() { document.documentElement.setAttribute('data-fs', load('ec_textsize', 0)); }
+  applyTextSize();
+
+  // ---- Sauvegarde de la progression ---------------------------------------
+  function exportData() {
+    var data = {};
+    for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf('ec_') === 0) data[k] = localStorage.getItem(k); }
+    var name = 'examen-civique-' + dayKey() + '.json';
+    var blob = new Blob([JSON.stringify({ app: 'examen-civique', data: data })], { type: 'application/json' });
+    var file = window.File ? new File([blob], name, { type: 'application/json' }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(function () {}); return; }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  function importData(file) {
+    var r = new FileReader();
+    r.onload = function () {
+      var o = null;
+      try { o = JSON.parse(r.result); } catch (e) {}
+      if (!o || o.app !== 'examen-civique' || !o.data) { alert('Ce fichier n’est pas une sauvegarde Examen civique.'); return; }
+      if (!confirm('Remplacer la progression de cet appareil par celle du fichier ?')) return;
+      Object.keys(localStorage).filter(function (k) { return k.indexOf('ec_') === 0; }).forEach(function (k) { localStorage.removeItem(k); });
+      Object.keys(o.data).forEach(function (k) { if (k.indexOf('ec_') === 0 && typeof o.data[k] === 'string') localStorage.setItem(k, o.data[k]); });
+      location.reload();
+    };
+    r.readAsText(file);
+  }
+
+  // ---- Examen interrompu ---------------------------------------------------
+  function saveExam() {
+    if (!S || S.mode !== 'exam') return;
+    save('ec_session', { level: LV.id, items: S.items, i: S.i, left: S.deadline - Date.now(), spent: Date.now() - S.start });
+  }
+  function dropExam() { localStorage.removeItem('ec_session'); }
+  function savedExam() {
+    var x = load('ec_session', null);
+    if (!x || !levelById(x.level) || !x.items || x.left <= 0) return null;
+    return x;
+  }
+  function resumeExam() {
+    var x = savedExam();
+    if (!x) return home();
+    chooseLevel(x.level);
+    if (!x.items.every(function (it) { return BYID[it.id]; })) { dropExam(); return home(); }
+    stopTimer();
+    S = { mode: 'exam', title: 'Examen blanc', items: x.items, i: x.i, start: Date.now() - x.spent, deadline: Date.now() + x.left };
+    timer = setInterval(tick, 1000);
+    renderQ();
+  }
+  function resumeRow() {
+    var x = savedExam();
+    if (!x) return '';
+    var n = x.items.filter(function (it) { return it.picked !== null; }).length;
+    return '<button class="mainb resume" id="resume"><span class="ic">' + icon('timer') + '</span><span class="tt"><b>Reprendre l’examen blanc</b><small>' + levelById(x.level).tag + ' · ' + n + ' / ' + x.items.length + ' répondues · ' + fmt(Math.round(x.left / 1000)) + ' restantes</small></span><span class="ch">' + icon('chev') + '</span></button>';
+  }
+  window.addEventListener('pagehide', saveExam);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) saveExam(); });
+
   // ---- Données utilisateur ------------------------------------------------
   function record(id, ok) {
     var st = load(LS.stats, {});
     var s = st[id] || { ok: 0, ko: 0 };
     if (ok) s.ok++; else s.ko++;
-    st[id] = s; save(LS.stats, st); touchDay();
+    st[id] = s; save(LS.stats, st); touchDay(); countToday(); schedule(id, ok);
     var wrong = load(LS.wrong, []);
     var i = wrong.indexOf(id);
     if (!ok && i < 0) wrong.push(id);
@@ -225,6 +332,15 @@
   function lrow(id, ic, title, sub, end, off) {
     return '<button class="li" id="' + id + '"' + (off ? ' disabled' : '') + '><span class="ic">' + icon(ic) + '</span><span class="tt"><b>' + title + '</b><small>' + sub + '</small></span>' + end + '</button>';
   }
+  function homeCards() {
+    var due = dueIds().length, g = goal(), h = resumeRow();
+    if (due) h += '<button class="mainb review" id="review"><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Révision du jour</b><small>' + due + ' question' + (due > 1 ? 's' : '') + ' à revoir aujourd’hui</small></span><span class="ch">' + icon('chev') + '</span></button>';
+    if (g) {
+      var p = Math.min(100, Math.round(g.done / g.per * 100));
+      h += '<div class="goal"><div class="t"><b>' + (g.left ? 'Examen dans ' + g.left + ' jour' + (g.left > 1 ? 's' : '') : 'Examen aujourd’hui') + '</b><span>' + g.done + ' / ' + g.per + ' aujourd’hui</span></div><div class="tb2"><i style="width:' + p + '%"></i></div></div>';
+    } else h += '<button class="back setdate" id="setdate">Ajouter la date de mon examen</button>';
+    return h;
+  }
   function home() {
     stopTimer(); S = null;
     var ts = themeStats(), nm = ts.reduce(function (a, x) { return a + x.k; }, 0);
@@ -233,12 +349,16 @@
       '<div class="sum"><div class="progtxt"><b>Prêt à ' + pct + ' %</b><span>' + nm + ' / ' + QS.length + ' questions maîtrisées</span>' +
       '<span class="streak">' + icon('flame') + sk + ' jour' + (sk > 1 ? 's' : '') + '</span></div>' +
       '<svg class="rg" viewBox="0 0 64 64" role="img" aria-label="' + pct + ' pour cent maîtrisé"><circle cx="32" cy="32" r="26" class="bg"/><circle cx="32" cy="32" r="26" class="fg" stroke-dasharray="' + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">' + pct + '%</text></svg></div>' +
+      homeCards() +
       '<div class="path">' + ts.map(function (x) {
         var p = Math.round(x.k / x.total * 100), st = x.k === x.total ? 'done' : x.k > 0 ? 'cur' : '';
         var info = st === 'done' ? '<span class="bdg">Complété 100 %</span>' : st === 'cur' ? '<small>En cours · ' + p + ' %</small><span class="tb2" role="progressbar" aria-label="' + esc(x.name) + '" aria-valuemin="0" aria-valuemax="' + x.total + '" aria-valuenow="' + x.k + '"><i style="width:' + p + '%"></i></span>' : '<small>Pas commencé</small>';
         return '<button class="tcard ' + st + '" data-t="' + x.t + '">' + art(x.t, 52) + '<span class="tt"><b>' + (x.t + 1) + '. ' + esc(SHORT[x.t]) + '</b>' + info + '</span>' + (st === 'done' ? '' : '<span class="ch">' + icon('chev') + '</span>') + '</button>';
       }).join('') + '</div>';
     html(h, 'home');
+    on('#resume', resumeExam);
+    on('#review', startReview);
+    on('#setdate', profile);
     on('#lvbtn', levelSheet);
     on('[data-t]', function (el) { themeScreen(+el.getAttribute('data-t')); });
   }
@@ -270,19 +390,35 @@
     stopTimer(); S = null;
     var wrong = load(LS.wrong, []).filter(function (id) { return BYID[id]; });
     var chev = '<span class="ch">' + icon('chev') + '</span>';
-    var h = '<h1>Quiz</h1><p class="sub">Entraînez-vous ou passez un examen blanc.</p>' +
+    var due = dueIds().length, fv = favs().filter(function (id) { return BYID[id]; });
+    var h = '<h1>Quiz</h1><p class="sub">Entraînez-vous ou passez un examen blanc.</p>' + resumeRow() +
       '<button class="mainb" id="exam"><span class="ic">' + icon('timer') + '</span><span class="tt"><b>Examen blanc</b><small>' + EXAM_SIZE + ' questions · ' + EXAM_MINUTES + ' min · ' + PASS_MARK + ' pour réussir</small></span>' + chev + '</button>' +
       '<div class="lab2"><span>S’entraîner</span></div><div class="panel">' +
       lrow('express', 'bolt', 'Quiz express', EXPRESS_SIZE + ' questions au hasard', chev) +
       lrow('sits', 'cards', 'Mises en situation', SITS.length + ' cas concrets', chev) +
       '<button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? 'À revoir et refaire' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="bd">' + wrong.length + '</span>' : '') + '</button>' +
+      lrow('review', 'redo', 'Révision du jour', due ? due + ' question' + (due > 1 ? 's' : '') + ' à revoir' : 'Rien à revoir aujourd’hui', due ? chev : '', !due) +
+      lrow('myfav', 'star', 'Mes favoris', fv.length ? fv.length + ' question' + (fv.length > 1 ? 's' : '') : 'Aucun favori pour le moment', fv.length ? chev : '', !fv.length) +
       lrow('bytheme', 'list', 'Réviser par thème', 'À travailler seulement, ou tout revoir', chev) + '</div>';
     html(h, 'quiz');
-    on('#exam', startExam);
+    on('#exam', function () { if (!savedExam() || confirm('Un examen est en cours. Le remplacer par un nouveau ?')) startExam(); });
+    on('#resume', resumeExam);
+    on('#review', startReview);
+    on('#myfav', function () { startPractice('Mes favoris', shuffle(fv).map(function (id) { return BYID[id]; })); });
     on('#sits', function () { startPractice('Mises en situation', shuffle(SITS)); });
     on('#express', function () { startPractice('Quiz express', shuffle(QS).slice(0, EXPRESS_SIZE)); });
     on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
     on('#bytheme', study);
+  }
+
+  function settingsHtml() {
+    var fs = load('ec_textsize', 0);
+    return '<div class="lab2"><span>Réglages</span></div><div class="panel rpad settings">' +
+      '<label class="set"><span>Date de mon examen</span><input type="date" id="examdate" min="' + dayKey() + '" value="' + esc(load(LS.examdate, '')) + '"></label>' +
+      '<div class="set col"><span>Taille du texte</span><div class="seg" role="group" aria-label="Taille du texte">' + ['Normal', 'Grand', 'Très grand'].map(function (n, k) {
+        return '<button data-fs="' + k + '" class="' + (k === fs ? 'on' : '') + '" aria-pressed="' + (k === fs) + '">' + n + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="set col"><span>Sauvegarde de ma progression</span><div class="two"><button class="btn" id="export">Exporter</button><button class="btn" id="import">Importer</button></div><input type="file" id="importfile" accept=".json,application/json" hidden></div></div>';
   }
 
   // ---- Profil -------------------------------------------------------------
@@ -307,14 +443,23 @@
     }
     h += '<div class="panel" style="margin-top:12px"><button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? wrong.length + ' à revoir' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="ch">' + icon('chev') + '</span>' : '') + '</button></div>' +
       '<div class="panel" style="margin-top:12px"><button class="li" id="towelcome"><span class="ic">' + icon('home') + '</span><span class="tt"><b>Revenir à l’accueil</b><small>Choisir un autre parcours</small></span><span class="ch">' + icon('chev') + '</span></button></div>' +
+      settingsHtml() +
       '<button class="back" id="reset">Effacer ma progression</button>' +
       '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste ' + LV.tag + ').'+ '  Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
     html(h, 'profile');
     on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
     on('#towelcome', welcome);
+    var $d = document.getElementById('examdate');
+    $d.addEventListener('change', function () { save(LS.examdate, $d.value); });
+    on('[data-fs]', function (el) { if (el.tagName === 'BUTTON') { save('ec_textsize', +el.getAttribute('data-fs')); applyTextSize(); profile(); } });
+    on('#export', exportData);
+    on('#import', function () { document.getElementById('importfile').click(); });
+    var $f = document.getElementById('importfile');
+    $f.addEventListener('change', function () { if ($f.files[0]) importData($f.files[0]); });
     on('#reset', function () {
       if (confirm('Effacer l’historique, les statistiques, les erreurs et les fiches du parcours « ' + LV.name + ' » ?')) {
-        [LS.hist, LS.wrong, LS.stats, LS.viewed, LS.cards].forEach(function (k) { localStorage.removeItem(k); });
+        [LS.hist, LS.wrong, LS.stats, LS.viewed, LS.cards, LS.srs, LS.fav, LS.today, LS.examdate].forEach(function (k) { localStorage.removeItem(k); });
+        var x = savedExam(); if (x && x.level === LV.id) dropExam();
         profile();
       }
     });
@@ -342,11 +487,12 @@
       if (f === 'todo') return !cm[q.id];
       if (f === 'rev') return cm[q.id] === 'r';
       if (f === 'm') return cm[q.id] === 'm';
+      if (f === 'fav') return isFav(q.id);
       return q.t === +f.slice(1);
     }
     var deck = all.filter(inF);
     var nTodo = all.filter(function (q) { return !cm[q.id]; }).length, nRev = all.filter(function (q) { return cm[q.id] === 'r'; }).length;
-    var CH = [['all', 'Toutes · ' + all.length], ['todo', 'À faire · ' + nTodo], ['rev', 'À revoir · ' + nRev], ['m', 'Maîtrisées · ' + all.filter(function (q) { return cm[q.id] === 'm'; }).length]].concat(SHORT.map(function (s, i) { return ['t' + i, s]; }));
+    var CH = [['all', 'Toutes · ' + all.length], ['todo', 'À faire · ' + nTodo], ['rev', 'À revoir · ' + nRev], ['m', 'Maîtrisées · ' + all.filter(function (q) { return cm[q.id] === 'm'; }).length], ['fav', 'Favoris · ' + all.filter(function (q) { return isFav(q.id); }).length]].concat(SHORT.map(function (s, i) { return ['t' + i, s]; }));
     var h = '<div class="qh"><h1>Questions' + FLAG + '</h1><span class="mut" id="tot"></span></div>' + fichesSeg('deck') +
       '<div class="fchips" role="group" aria-label="Filtrer les fiches">' + CH.map(function (c) {
         return '<button data-f="' + c[0] + '" class="' + (c[0] === FC.f ? 'on' : '') + '" aria-pressed="' + (c[0] === FC.f) + '">' + esc(c[1]) + '</button>';
@@ -366,6 +512,7 @@
         (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
         (q.v === 0 ? '<p class="sub" style="margin:8px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '') +
         ('speechSynthesis' in window ? '<button class="listen" id="listen">' + icon('volume') + '<span>Écouter</span></button>' : '') +
+        favBtn(q.id) +
         '<div class="fbtns"><button class="btn bko" id="rev">' + icon('redo') + 'À revoir</button><button class="btn bok" id="ok">' + icon('okc') + 'Maîtrisé</button></div>' +
         '<div class="fnav"><button class="back" id="fprev"' + (FC.i ? '' : ' disabled') + '>' + icon('chev').replace('<svg class="i"', '<svg class="i flip"') + 'Précédente</button><button class="back" id="fnext">Suivante' + icon('chev') + '</button></div></div>';
     }
@@ -479,7 +626,7 @@
     }
     h += '<div class="qcard">' + art(q.t, 48) + '<div class="theme">' + (q.s ? 'Situation' : 'Connaissance') + ' · ' + esc(THEMES[q.t]) + '</div>' +
       (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
-      '<div class="q">' + esc(q.q) + '</div></div>';
+      '<div class="q">' + esc(q.q) + '</div>' + favBtn(q.id) + '</div>';
     it.opts.forEach(function (o, k) {
       var cls = 'opt';
       if (revealed) { if (o.good) cls += ' good'; else if (it.picked === k) cls += ' bad'; else cls += ' dim'; }
@@ -506,6 +653,7 @@
         '<button class="btn primary" id="next"' + (canNext ? '' : ' disabled') + '>' + label + '</button></div></div>';
     }
     html(h, null, true);
+    saveExam();
     if (revealed) {
       var sh = document.querySelector('.sheet'), os = document.querySelectorAll('.opt'), lo = os[os.length - 1];
       $app.className = 'has-sheet'; $app.style.paddingBottom = (sh.offsetHeight + 16) + 'px';
@@ -514,7 +662,7 @@
     }
     if (exam) { var cur = document.querySelector('#strip .c'), strip = document.getElementById('strip'); if (cur) strip.scrollLeft = cur.offsetLeft - strip.clientWidth / 2 + cur.offsetWidth / 2; }
 
-    on('#quit', function () { if (confirm('Quitter ? La session en cours sera perdue.')) home(); });
+    on('#quit', function () { if (confirm('Quitter ? La session en cours sera perdue.')) { if (exam) dropExam(); S = null; home(); } });
     on('[data-j]', function (el) { S.i = +el.getAttribute('data-j'); renderQ(); });
     on('[data-k]', function (el) {
       var k = +el.getAttribute('data-k');
@@ -537,6 +685,7 @@
   function fmtLong(sec) { var m = Math.floor(sec / 60), s = sec % 60; return (m ? m + ' min ' : '') + s + ' s'; }
   function finish(timeout) {
     stopTimer();
+    if (S.mode === 'exam') dropExam();
     var items = S.items, total = items.length;
     var score = items.filter(isGoodItem).length;
     var secs = Math.round((Date.now() - S.start) / 1000);
@@ -650,6 +799,7 @@
       '<ul class="ans big">' + answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>' +
       (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
       (q.v === 0 ? '<p class="sub" style="margin:10px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '') +
+      favBtn(q.id) +
       '<div class="dock"><div class="in">' + (i > 0 ? '<button class="btn ghost" id="prev">Précédente</button>' : '') +
       '<button class="btn primary" id="next">' + (last ? 'Terminer' : 'Suivant') + '</button></div></div>';
     html(h, null, true);
@@ -659,7 +809,7 @@
   }
 
   function browse() {
-    var VIEWS = [['all', 'Toutes'], ['new', 'Non vues'], ['seen', 'Vues']];
+    var VIEWS = [['all', 'Toutes'], ['new', 'Non vues'], ['seen', 'Vues'], ['fav', 'Favoris']];
     var TYPES = [['all', 'Tout'], ['know', 'Connaissance'], ['sit', 'Situations']];
     var TYPE_LABEL = { know: 'Connaissance', sit: 'Situations' };
     var ALL = QS.length + SITS.length;
@@ -691,7 +841,7 @@
       var nSeen = base.filter(function (q) { return vm[q.id]; }).length;
       var all = Object.keys(vm).filter(function (id) { return BYID[id]; }).length;
       document.getElementById('tot').textContent = all + ' / ' + ALL + ' vues';
-      var lab = ['Toutes · ' + base.length, 'Non vues · ' + (base.length - nSeen), 'Vues · ' + nSeen];
+      var lab = ['Toutes · ' + base.length, 'Non vues · ' + (base.length - nSeen), 'Vues · ' + nSeen, 'Favoris · ' + base.filter(function (q) { return isFav(q.id); }).length];
       $vw.innerHTML = VIEWS.map(function (v, k) {
         return '<button data-v="' + v[0] + '" class="' + (v[0] === BR.view ? 'on' : '') + '" aria-pressed="' + (v[0] === BR.view) + '">' + lab[k] + '</button>';
       }).join('');
@@ -702,7 +852,7 @@
     }
     function draw() {
       var vm = viewedMap(), base = counts();
-      rows = base.filter(function (q) { return BR.view === 'all' || (BR.view === 'seen') === !!vm[q.id]; });
+      rows = base.filter(function (q) { return BR.view === 'all' || (BR.view === 'fav' ? isFav(q.id) : (BR.view === 'seen') === !!vm[q.id]); });
       rows = rows.map(function (q, k) { return [q, k]; }).sort(function (a, b) { return a[0].t - b[0].t || a[1] - b[1]; }).map(function (x) { return x[0]; });
       $p.disabled = !rows.length;
       $p.innerHTML = icon('play') + 'Lecture';
@@ -721,7 +871,7 @@
           out += '<section data-g="' + cur + '"><div class="gh"><span>' + esc(THEMES[cur]) + '</span><span class="gc">' + gs + ' / ' + grp.length + '</span></div>';
         }
         out += '<details class="it" data-id="' + q.id + '" data-t="' + q.t + '"><summary><span class="mk' + (vm[q.id] ? ' v' : '') + '" aria-hidden="true">' + icon('check') + '</span><span class="tx"><b>' +
-          esc(q.s || q.q) + '</b><span class="chips"><span class="chip kd">' + (q.s ? 'Situation' : 'Connaissance') + '</span>' + seenChip(vm[q.id]) + '</span></span></summary>' + answersHtml(q) + '</details>';
+          esc(q.s || q.q) + '</b><span class="chips"><span class="chip kd">' + (q.s ? 'Situation' : 'Connaissance') + '</span>' + seenChip(vm[q.id]) + '</span></span></summary>' + answersHtml(q) + favBtn(q.id) + '</details>';
       });
       $l.innerHTML = out + '</section>';
       Array.prototype.forEach.call($l.querySelectorAll('details'), function (d) {
@@ -765,6 +915,7 @@
   }
 
   // ---- Démarrage ----------------------------------------------------------
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   if (/[?&]welcome\b/.test(location.search) || !load(LS.seen, 0)) welcome(); else home();
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

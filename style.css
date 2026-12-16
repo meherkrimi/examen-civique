@@ -414,3 +414,26 @@ details.it{margin-bottom:10px}
 .wui .lvo.on{border-color:#2d5bd0}
 .wui .cta{background:#2d5bd0;color:#fff;font-weight:700}
 @media(max-height:740px){.wui{gap:6px;padding-top:4px}.wtitle h1{font-size:24px}.wtitle p{display:none}.wui .lvs{gap:5px}.wui .lvo{min-height:42px;padding:2px 12px}.wui .lvo .li1{display:none}.wui .lvo .tt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.wui .lvo .tt b{font-size:15px}.wui .lvo .tt small{font-size:12px;white-space:nowrap}.wui .lvo .rd{width:18px;height:18px}.wui .cta{min-height:44px;padding:10px}}
+
+/* ===== Favoris, objectif, réglages ===== */
+.favb{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--mut);font:inherit;font-size:14px;min-height:40px;padding:0 4px;cursor:pointer}
+.favb svg{width:18px;height:18px}
+.favb.on{color:var(--warn);font-weight:700}.favb.on svg{fill:currentColor}
+.fiche .favb{display:flex;margin:0 auto}
+.mainb.resume,.mainb.review{margin-bottom:10px}
+.goal{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:12px 14px;margin-bottom:12px}
+.goal .t{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:14px}.goal .t span{color:var(--mut)}
+.goal .tb2{display:block;height:6px;background:var(--line);overflow:hidden}.goal .tb2 i{display:block;height:100%;background:var(--accent-solid)}
+.setdate{display:block;margin:0 auto 6px}
+.settings .set{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.settings .set:first-child{border-top:0}
+.settings .set.col{flex-direction:column;align-items:stretch}
+.settings input[type=date]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;min-height:44px}
+.settings .seg{margin:0}
+.settings .two{display:flex;gap:8px}.settings .two .btn{flex:1;margin:0}
+.tabs2{overflow-x:auto;scrollbar-width:none}
+/* Taille du texte */
+:root[data-fs="1"] :is(.q,.ftitle){font-size:22px}
+:root[data-fs="1"] :is(.opt span,.fiche .ans,.fans,.sit,.retain,.tx b,.ans.big){font-size:18px}
+:root[data-fs="2"] :is(.q,.ftitle){font-size:26px}
+:root[data-fs="2"] :is(.opt span,.fiche .ans,.fans,.sit,.retain,.tx b,.ans.big){font-size:21px}
