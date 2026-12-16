@@ -309,8 +309,8 @@
   function tick() {
     if (!S || S.mode !== 'exam') return stopTimer();
     var left = Math.round((S.deadline - Date.now()) / 1000);
-    var el = document.getElementById('clock');
-    if (el) { el.textContent = '' + fmt(left); el.className = 'pill' + (left < 300 ? ' warn' : ''); }
+    var el = document.getElementById('clock'), ct = document.getElementById('ct');
+    if (el && ct) { ct.textContent = fmt(left); el.className = 'tm' + (left < 300 ? ' warn' : ''); }
     if (left <= 0) finish(true);
   }
 
@@ -319,33 +319,45 @@
     var it = S.items[S.i], q = BYID[it.id], n = S.items.length;
     var exam = S.mode === 'exam';
     var revealed = !exam && S.revealed;
-    var h = '<div class="top"><button class="back" id="quit">‹ Quitter</button>' +
-      (exam ? '<span id="clock" class="pill">' + fmt(Math.round((S.deadline - Date.now()) / 1000)) + '</span>' : '<span class="pill">' + esc(S.title) + '</span>') + '</div>' +
-      '<div class="qbar" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + S.i + '"><i style="width:' + Math.round((S.i + (revealed ? 1 : 0)) / n * 100) + '%"></i></div>' +
-      '<div class="qmeta"><span>' + (q.s ? 'Mise en situation' : 'Question') + ' ' + (S.i + 1) + ' / ' + n + '</span>' +
-        (exam ? '<span>' + S.items.filter(function (x) { return x.picked !== null; }).length + ' répondue' + (S.items.filter(function (x) { return x.picked !== null; }).length > 1 ? 's' : '') + '</span>' : '') + '</div>' +
-      '<div class="theme">' + esc(THEMES[q.t]) + '</div>' +
+    function isGood(x) { return x.picked !== null && x.opts[x.picked].good; }
+    var nAns = S.items.filter(function (x) { return x.picked !== null; }).length;
+    var nOk = S.items.filter(isGood).length;
+    var left0 = Math.round((S.deadline - Date.now()) / 1000);
+    var meta = exam ? nAns + ' répondue' + (nAns > 1 ? 's' : '') :
+      (nAns ? nOk + ' juste' + (nOk > 1 ? 's' : '') + ' · ' + (nAns - nOk) + ' fausse' + (nAns - nOk > 1 ? 's' : '') : '');
+    var h = '<div class="top"><button class="back quit" id="quit">' + icon('x') + 'Quitter</button>' +
+      (exam ? '<span id="clock" class="tm' + (left0 < 300 ? ' warn' : '') + '" role="timer">' + icon('timer') + '<span id="ct">' + fmt(left0) + '</span></span>' : '<span class="pill">' + esc(S.title) + '</span>') + '</div>' +
+      '<div class="qbar" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + (S.i + 1) + '"><i style="width:' + Math.round((S.i + (exam || revealed ? 1 : 0)) / n * 100) + '%"></i></div>' +
+      '<div class="qmeta"><span>Question ' + (S.i + 1) + ' / ' + n + '</span><span class="mut">' + meta + '</span></div>';
+    if (exam) {
+      h += '<div class="strip" id="strip" role="group" aria-label="Aller à une question">' + S.items.map(function (x, j) {
+        return '<button data-j="' + j + '" class="' + (j === S.i ? 'c' : x.picked !== null ? 'a' : '') + '" aria-label="Question ' + (j + 1) + (x.picked !== null ? ', répondue' : ', sans réponse') + '"' + (j === S.i ? ' aria-current="true"' : '') + '>' + (j + 1) + '</button>';
+      }).join('') + '</div>';
+    }
+    h += '<div class="theme">' + (q.s ? 'Situation' : 'Connaissance') + ' · ' + esc(THEMES[q.t]) + '</div>' +
       (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
       '<div class="q">' + esc(q.q) + '</div>';
     it.opts.forEach(function (o, k) {
       var cls = 'opt';
-      if (revealed) { if (o.good) cls += ' good'; else if (it.picked === k) cls += ' bad'; }
+      if (revealed) { if (o.good) cls += ' good'; else if (it.picked === k) cls += ' bad'; else cls += ' dim'; }
       else if (it.picked === k) cls += ' sel';
       var badge = revealed && o.good ? icon('check') : (revealed && it.picked === k ? icon('x') : 'ABCD'[k]);
       h += '<button class="' + cls + '" data-k="' + k + '"' + (revealed ? ' disabled' : '') + ' aria-label="Réponse ' + 'ABCD'[k] + (revealed && o.good ? ', bonne réponse' : '') + (revealed && it.picked === k && !o.good ? ', votre réponse, fausse' : '') + '"><b>' + badge + '</b><span>' + esc(o.t) + '</span></button>';
     });
+    if (exam) h += '<p class="mut note2">La correction s’affiche à la fin de l’examen. Vous pouvez revenir sur une question avec le bandeau du haut.</p>';
     if (revealed) {
       var ok = it.opts[it.picked].good;
-      h += '<div class="fb ' + (ok ? 'ok' : 'ko') + '" role="status" aria-live="polite"><b class="fbt">' + icon(ok ? 'check' : 'x') + (ok ? 'Bonne réponse' : 'Mauvaise réponse') + '</b>';
       var shown = it.opts.filter(function (o) { return o.good; })[0].t;
       var others = answersOf(q).filter(function (a) { return a !== shown; });
+      h += '<div class="fb ' + (ok ? 'ok' : 'ko') + '" role="status" aria-live="polite"><b class="fbt">' + icon(ok ? 'check' : 'x') + (ok ? 'Bonne réponse' : 'Mauvaise réponse') + '</b>';
+      if (!ok) h += '<div class="fbd">Bonne réponse : ' + esc(shown) + '</div>';
       if (others.length) {
-        h += '<div style="margin-top:6px;color:var(--ink)">Autre' + (others.length > 1 ? 's réponses acceptables' : ' réponse acceptable') + ' :</div><ul class="ans">' +
+        h += '<div class="fbd">Autre' + (others.length > 1 ? 's réponses acceptables' : ' réponse acceptable') + ' :</div><ul class="ans">' +
           others.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>';
       }
-      if (q.e) h += '<div style="margin-top:6px;color:var(--ink)">À retenir : ' + esc(q.e) + '</div>';
-      if (q.v === 0) h += '<div style="margin-top:6px;color:var(--mut);font-size:14px">Remarque : ce point n’est pas détaillé dans les fiches officielles, à vérifier.</div>';
       h += '</div>';
+      if (q.e) h += '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>';
+      if (q.v === 0) h += '<p class="sub" style="margin:8px 0 0">Remarque : ce point n’est pas détaillé dans les fiches officielles, à vérifier.</p>';
     }
     var last = S.i === n - 1;
     var canNext = exam ? it.picked !== null : revealed;
@@ -354,8 +366,10 @@
       '<button class="btn primary" id="next"' + (canNext ? '' : ' disabled') + '>' + label + '</button></div></div>';
     html(h, null, true);
     if (revealed) { var fbEl = document.querySelector('.fb'); if (fbEl && fbEl.scrollIntoView) fbEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    if (exam) { var cur = document.querySelector('#strip .c'), strip = document.getElementById('strip'); if (cur) strip.scrollLeft = cur.offsetLeft - strip.clientWidth / 2 + cur.offsetWidth / 2; }
 
     on('#quit', function () { if (confirm('Quitter ? La session en cours sera perdue.')) home(); });
+    on('[data-j]', function (el) { S.i = +el.getAttribute('data-j'); renderQ(); });
     on('[data-k]', function (el) {
       var k = +el.getAttribute('data-k');
       it.picked = k;

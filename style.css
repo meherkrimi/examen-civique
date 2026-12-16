@@ -125,7 +125,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 /* Quiz */
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
 .qbar{height:4px;background:var(--line);overflow:hidden;margin:4px 0 14px}.qbar>i{display:block;height:100%;background:var(--accent-solid)}
-.qmeta{display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--accent);margin-bottom:2px}
+.qmeta{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:700;color:var(--accent);margin-bottom:2px}.qmeta .mut{font-weight:400}
 .theme{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .q{font-size:20px;font-weight:700;margin:8px 0 16px;line-height:1.3}
 .sit{background:var(--tint);color:var(--ink);border-left:3px solid var(--accent-solid);border-radius:0 var(--r) var(--r) 0;padding:12px 14px;margin:10px 0 4px;font-size:16px;line-height:1.5}
@@ -141,6 +141,20 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .fb.ok{background:var(--okbg);color:var(--ok)}.fb.ko{background:var(--kobg);color:var(--ko)}
 .fbt{display:flex;align-items:center;gap:8px}.fbt svg{width:20px;height:20px;stroke-width:2.6}
 .ans{margin:4px 0 0;padding-left:18px}.ans li{margin:3px 0}
+
+/* Quiz : chrono, bandeau, réponses */
+.back.quit{display:flex;align-items:center;gap:4px}.back.quit svg{width:18px;height:18px}
+.tm{display:inline-flex;align-items:center;gap:6px;background:var(--tint);color:var(--accent);border-radius:var(--r-sm);padding:5px 10px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.tm svg{width:16px;height:16px}
+.tm.warn{background:var(--kobg);color:var(--ko)}
+.strip{display:flex;gap:4px;overflow-x:auto;margin:6px 0 10px;padding:2px 0;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip button{flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);color:var(--mut);font:inherit;font-size:14px;cursor:pointer;padding:0}
+.strip button.a{background:var(--accent-solid);border-color:var(--accent-solid);color:#fff}
+.strip button.c{border:2px solid var(--accent-solid);color:var(--accent);font-weight:700;background:var(--card)}
+.opt.dim{color:var(--mut)}.opt.dim b{background:var(--line);color:var(--mut)}
+.fbd{margin-top:6px;color:var(--ink)}
+.fb .ans{color:var(--ink)}
 
 /* Résultat */
 .res{text-align:center;background:var(--ink);color:var(--bg);border-radius:var(--r);padding:22px 16px;margin:6px 0 12px}
