@@ -74,7 +74,7 @@
   function html(h, tab, dock) {
     $app.className = tab ? 'has-tabs' : (dock ? 'has-dock' : '');
     if (tab) {
-      var tabs = [['home', 'Parcours', 'route'], ['quiz', 'Quiz', 'bolt'], ['cards', 'Fiches', 'cards'], ['profile', 'Profil', 'user']];
+      var tabs = [['home', 'Parcours', 'route'], ['quiz', 'Quiz', 'bolt'], ['cards', 'Questions', 'cards'], ['profile', 'Profil', 'user']];
       h += '<nav class="tabbar"><div>' + tabs.map(function (t) {
         return '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + icon(t[2]) + t[1] + '</button>';
       }).join('') + '</div></nav>';
