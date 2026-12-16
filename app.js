@@ -37,7 +37,8 @@
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
     play: '<path d="M7 4l13 8-13 8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
-    filter: '<path d="M4 6h16M7 12h10M10 18h4"/>'
+    filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+    shuffle: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
 
@@ -255,36 +256,40 @@
   }
 
   // ---- Réviser (thèmes) ---------------------------------------------------
+  var ST = { kind: 'know', todo: true };   // réglages de l'écran Réviser, conservés en revenant d'une session
   function study() {
-    var m = masteredSet(), st = load(LS.stats, {}), wr = load(LS.wrong, []);
-    function done(q) { return !!(st[q.id] && st[q.id].ok > 0 && wr.indexOf(q.id) < 0); }
-    function card(attr, title, k, total, sub) {
-      return '<button class="theme-card" ' + attr + '><div class="t"><span>' + esc(title) + '</span><span class="chip">' + k + '/' + total + '</span></div>' +
-        '<div class="bar"><i style="width:' + Math.round(k / Math.max(1, total) * 100) + '%"></i></div><small>' + sub + '</small></button>';
-    }
-    var h = '<h1>Réviser</h1><p class="sub">Choisissez un thème : la correction s’affiche après chaque question.</p><h2 class="first">Questions de connaissance</h2>';
+    var stt = load(LS.stats, {}), wr = load(LS.wrong, []);
+    function done(q) { return !!(stt[q.id] && stt[q.id].ok > 0 && wr.indexOf(q.id) < 0); }
+    var know = ST.kind === 'know', pool = know ? QS : SITS;
+    var todoAll = pool.filter(function (q) { return !done(q); });
+    function keep(list) { return ST.todo ? list.filter(function (q) { return !done(q); }) : list; }
+    var mixN = keep(pool).length;
+    var h = '<h1>Réviser</h1><p class="sub">Choisissez un thème. La correction s’affiche après chaque question.</p>' +
+      '<div class="seg top" id="kind" role="group" aria-label="Type de question">' +
+      '<button data-v="know" class="' + (know ? 'on' : '') + '" aria-pressed="' + know + '">Connaissance · ' + QS.length + '</button>' +
+      '<button data-v="sit" class="' + (!know ? 'on' : '') + '" aria-pressed="' + !know + '">Situations · ' + SITS.length + '</button></div>' +
+      '<button class="swr" id="todo" role="switch" aria-checked="' + ST.todo + '"><span class="tt"><b>À travailler seulement</b><small>Exclut les questions déjà maîtrisées</small></span><span class="sw' + (ST.todo ? ' on' : '') + '"><i></i></span></button>' +
+      '<button class="mainb" id="mix"' + (mixN ? '' : ' disabled') + '><span class="ic">' + icon('shuffle') + '</span><span class="tt"><b>' + (know ? 'Tous les thèmes mélangés' : 'Toutes les situations mélangées') + '</b><small>' +
+      (mixN ? mixN + ' ' + (know ? 'question' : 'situation') + (mixN > 1 ? 's' : '') + (ST.todo ? ' à travailler' : '') : 'Rien à travailler pour le moment') + '</small></span><span class="ch">' + icon('chev') + '</span></button>' +
+      '<div class="lab2"><span>Par thème</span><span>Maîtrisées / total</span></div><div class="panel">';
     THEMES.forEach(function (t, i) {
-      var qs = QS.filter(function (q) { return q.t === i; }), k = qs.filter(function (q) { return m[q.id]; }).length;
-      h += card('data-t="' + i + '"', t, k, qs.length, qs.length + ' questions · ' + k + ' maîtrisées');
+      var all = pool.filter(function (q) { return q.t === i; }), k = all.filter(done).length, left = all.length - k;
+      var fin = left === 0, off = fin && ST.todo;
+      h += '<button class="thr" data-i="' + i + '"' + (off ? ' disabled' : '') + '><span class="tt"><b>' + esc(t) + '</b>' +
+        '<span class="tb2" role="progressbar" aria-label="' + esc(t) + '" aria-valuemin="0" aria-valuemax="' + all.length + '" aria-valuenow="' + k + '"><i style="width:' + Math.round(k / Math.max(1, all.length) * 100) + '%"></i></span></span>' +
+        '<span class="cn"><span' + (fin ? ' class="dn"' : '') + '>' + k + ' / ' + all.length + '</span><span' + (fin ? ' class="dn"' : '') + '>' + (fin ? 'Terminé' : left + ' à revoir') + '</span></span>' +
+        '<span class="ch">' + icon(fin ? 'check' : 'chev') + '</span></button>';
     });
-    h += card('id="all"', 'Tous les thèmes mélangés', Object.keys(m).length, QS.length, 'Parcours complet dans un ordre aléatoire');
-    h += '<h2>Mises en situation</h2>';
-    h += card('id="sitcard"', 'Toutes les situations', SITS.filter(done).length, SITS.length, SITS.length + ' cas concrets · conduite à tenir et explications');
-    THEMES.forEach(function (t, i) {
-      var ss = SITS.filter(function (q) { return q.t === i; }), k = ss.filter(done).length;
-      h += card('data-s="' + i + '"', t, k, ss.length, ss.length + ' mises en situation');
-    });
+    h += '</div><p class="mut note2">Une question est maîtrisée quand vous l’avez réussie et qu’elle ne figure pas dans vos erreurs.</p>';
     html(h, 'study');
-    on('[data-t]', function (el) {
-      var i = +el.getAttribute('data-t');
-      startPractice(THEMES[i], shuffle(QS.filter(function (q) { return q.t === i; })));
+    on('#kind button', function (el) { ST.kind = el.getAttribute('data-v'); study(); });
+    on('#todo', function () { ST.todo = !ST.todo; study(); });
+    on('#mix', function () { if (mixN) startPractice(know ? 'Tous les thèmes' : 'Mises en situation', shuffle(keep(pool))); });
+    on('[data-i]', function (el) {
+      var i = +el.getAttribute('data-i');
+      var list = keep(pool.filter(function (q) { return q.t === i; }));
+      if (list.length) startPractice((know ? '' : 'Situations : ') + THEMES[i], shuffle(list));
     });
-    on('[data-s]', function (el) {
-      var i = +el.getAttribute('data-s');
-      startPractice('Situations : ' + THEMES[i], shuffle(SITS.filter(function (q) { return q.t === i; })));
-    });
-    on('#sitcard', function () { startPractice('Mises en situation', shuffle(SITS)); });
-    on('#all', function () { startPractice('Tous les thèmes', shuffle(QS)); });
   }
 
   // ---- Démarrage d'une session -------------------------------------------
