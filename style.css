@@ -25,8 +25,6 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* Drapeau (petite barre tricolore) */
-.flag{display:flex;width:44px;height:6px;outline:1px solid var(--line);outline-offset:0}
-.flag i{flex:1}.flag i:nth-child(1){background:#1d4ed8}.flag i:nth-child(2){background:#fff}.flag i:nth-child(3){background:#dc2626}
 
 /* Boutons et étiquettes */
 .btn{display:block;width:100%;border-radius:var(--r);padding:14px 16px;margin:12px 0 4px;font:inherit;font-weight:700;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:center;min-height:48px}
@@ -48,19 +46,6 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .note{color:var(--mut);font-size:13px;margin-top:22px;line-height:1.5}
 
 /* Bienvenue */
-.welcome{min-height:calc(100vh - 40px);display:flex;flex-direction:column;justify-content:space-between}
-.scene{position:relative;width:100%;border-radius:var(--r);overflow:hidden;aspect-ratio:4/3.9;max-height:min(46vh,430px);background:#0e1a4a}
-.scene .paris{display:block;width:100%;height:100%}
-.scene .flag{position:absolute;left:14px;top:14px;margin:0;outline:0}
-.scene-fade{position:absolute;inset:auto 0 0 0;height:30%;background:linear-gradient(transparent,rgba(11,18,54,.35));pointer-events:none}
-.wtitle{text-align:center;margin:20px 4px 14px}
-.wtitle h1{font-size:30px;margin:0 0 6px}
-.wtitle p{margin:0;color:var(--mut);font-size:16px}
-.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.wchip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 8px;min-height:84px;font-size:14px;font-weight:600}
-.wchip span{width:32px;height:32px;border-radius:var(--r-sm);background:var(--tint);color:var(--accent);display:flex;align-items:center;justify-content:center}
-.wchip svg{width:20px;height:20px}
-.cta-wrap{position:sticky;bottom:0;padding:14px 0 calc(env(safe-area-inset-bottom) + 4px);margin-top:6px;background:linear-gradient(transparent,var(--bg) 28%)}
 .cta{display:block;width:100%;border:0;border-radius:var(--r);padding:16px;font:inherit;font-weight:700;font-size:17px;background:var(--accent-solid);color:#fff;cursor:pointer;text-align:center;min-height:52px}
 .cta:active{opacity:.85}
 
@@ -228,15 +213,6 @@ details.it>.ans{margin:0 0 10px}
 .ans.big{font-size:18px;color:var(--ink);font-weight:600}
 .fb.ok .ans.big{margin-top:8px}
 
-/* Animations de l'illustration */
-.tw{animation:tw 3s ease-in-out infinite}@keyframes tw{0%,100%{opacity:.2}50%{opacity:1}}
-.sp{animation-name:sp}@keyframes sp{0%,100%{opacity:.15}45%{opacity:1}}
-.win{animation-name:win}@keyframes win{0%,100%{opacity:.35}50%{opacity:1}}
-.beacon{animation:bk 2.4s ease-in-out infinite}@keyframes bk{0%,100%{opacity:.3}50%{opacity:1}}
-.cloud{animation:drift linear infinite}@keyframes drift{from{transform:translateX(-90px)}to{transform:translateX(500px)}}
-.wave{animation:wv 3s ease-in-out infinite alternate}@keyframes wv{from{transform:translateX(-8px)}to{transform:translateX(8px)}}
-.boat{animation:sail 34s linear infinite}@keyframes sail{from{transform:translateX(-70px)}to{transform:translateX(450px)}}
-@media(prefers-reduced-motion:reduce){.tw,.sp,.win,.beacon,.cloud,.wave,.boat{animation:none!important}.tw{opacity:.8}}
 
 /* Grand écran : largeur de téléphone */
 @media(min-width:520px){#app{max-width:480px}.dock .in,.tabbar div{max-width:480px}}
@@ -418,7 +394,6 @@ details.it{margin-bottom:10px}
 .lvo .rd{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--mut);display:flex;align-items:center;justify-content:center;box-sizing:border-box}
 .lvo.on .rd{background:var(--accent-solid);border-color:var(--accent-solid);color:#fff}
 .lvo .rd svg{width:13px;height:13px;stroke-width:3.4}
-.welcome .scene{max-height:34vh}
 .lvbar{display:flex;justify-content:center;margin:6px 0 12px}
 .lvbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:24px;padding:0 16px;min-height:44px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .lvbtn svg{width:16px;height:16px;transform:rotate(90deg)}
@@ -429,3 +404,13 @@ details.it{margin-bottom:10px}
 .lvsheet .back{align-self:center}
 .fiche .banner{display:block;width:100%;height:auto;margin-bottom:8px;border-radius:var(--r-sm)}
 @media(prefers-color-scheme:dark){.fiche .banner{filter:brightness(.82)}}
+
+/* ===== Accueil : image plein écran ===== */
+.welcome{position:fixed;inset:0;z-index:5;overflow-y:auto;background:#080d2b;display:flex;flex-direction:column;align-items:center}
+.wbg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
+.wui{position:relative;width:100%;max-width:480px;margin-top:auto;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
+.wtitle{text-align:center;color:#fff;text-shadow:0 2px 10px rgba(5,8,30,.85)}
+.wtitle h1{margin:0;font-size:30px}.wtitle p{margin:2px 0 0;font-size:15px}
+.wui .lvo.on{border-color:#f6c36b}
+.wui .cta{background:linear-gradient(#ffd68c,#f0ae52);color:#1a1f45;font-weight:700}
+@media(max-height:740px){.wui{gap:6px;padding-top:4px}.wtitle h1{font-size:24px}.wtitle p{display:none}.wui .lvs{gap:5px}.wui .lvo{min-height:42px;padding:2px 12px}.wui .lvo .li1{display:none}.wui .lvo .tt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.wui .lvo .tt b{font-size:15px}.wui .lvo .tt small{font-size:12px;white-space:nowrap}.wui .lvo .rd{width:18px;height:18px}.wui .cta{min-height:44px;padding:10px}}

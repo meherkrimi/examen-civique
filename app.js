@@ -165,87 +165,14 @@
     return { id: q.id, opts: opts, picked: null };
   }
 
-  // ---- Illustration animée : Paris au crépuscule --------------------------
-  function paris() {
-    var seed = 7;
-    function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
-    function r1(x) { return Math.round(x * 10) / 10; }
-    var s = '<svg class="paris" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Paris au crépuscule : la tour Eiffel, la Seine et un bateau">' +
-      '<defs>' +
-      '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1a4a"/><stop offset=".45" stop-color="#2f45a8"/><stop offset=".78" stop-color="#f2907a"/><stop offset="1" stop-color="#ffc58a"/></linearGradient>' +
-      '<linearGradient id="riv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e98a72"/><stop offset=".5" stop-color="#4a4f9c"/><stop offset="1" stop-color="#141c52"/></linearGradient>' +
-      '<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd9a0" stop-opacity=".75"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></radialGradient>' +
-      '</defs>' +
-      '<rect width="400" height="300" fill="url(#sky)"/>' +
-      '<circle cx="200" cy="248" r="130" fill="url(#glow)"/>';
-    // étoiles
-    for (var i = 0; i < 26; i++) {
-      s += '<circle class="tw" cx="' + r1(rnd() * 400) + '" cy="' + r1(rnd() * 120) + '" r="' + r1(0.6 + rnd() * 1.1) + '" fill="#fff" style="animation-delay:-' + r1(rnd() * 4) + 's;animation-duration:' + r1(2 + rnd() * 3) + 's"/>';
-    }
-    // lune
-    s += '<circle cx="332" cy="52" r="26" fill="#fff6dc" opacity=".16"/><circle cx="332" cy="52" r="13" fill="#fff6dc"/><circle cx="337" cy="49" r="11" fill="#2a3a95" opacity=".35"/>';
-    // nuages
-    [[40, 30, 46, 5], [95, 70, 40, 7], [150, 22, 54, 5.5]].forEach(function (c, k) {
-      s += '<g class="cloud" style="animation-duration:' + (60 + k * 25) + 's;animation-delay:-' + (k * 23) + 's"><g transform="translate(0 ' + c[1] + ')" fill="#fff" opacity="' + (0.13 + k * 0.03) + '">' +
-        '<ellipse cx="0" cy="0" rx="' + c[2] + '" ry="' + c[3] + '"/><ellipse cx="' + (c[2] * 0.4) + '" cy="-' + (c[3] * 0.8) + '" rx="' + (c[2] * 0.5) + '" ry="' + (c[3] * 0.9) + '"/></g></g>';
-    });
-    // immeubles lointains
-    s += '<g fill="#3a3f8f" opacity=".85">';
-    for (var x = 0; x < 400; x += 15) {
-      var h = 16 + rnd() * 24;
-      s += '<rect x="' + x + '" y="' + r1(250 - h) + '" width="16" height="' + r1(h) + '"/>';
-      if (rnd() > 0.55) s += '<path d="M' + x + ' ' + r1(250 - h) + ' l3 -6 h10 l3 6z"/>';
-    }
-    s += '</g>';
-    // tour Eiffel
-    var tower = 'M200 36 L201.5 70 L206 128 L214 128 L214 134 L211 134 L226 190 L233 190 L233 198 L262 250 L240 250 Q236 226 200 214 Q164 226 160 250 L138 250 L167 198 L167 190 L174 190 L189 134 L186 134 L186 128 L194 128 L198.5 70 Z';
-    s += '<path d="' + tower + '" fill="#10173d"/>' +
-      '<g stroke="#3a3f8f" stroke-width=".8" opacity=".8" fill="none"><path d="M196 100h8M192 150h16M186 175h28M180 194h40"/><path d="M194 128l12 22M206 128l-12 22M188 150l22 40M212 150l-22 40"/></g>';
-    function hw(y) { return y < 70 ? 1.5 * (y - 36) / 34 : y < 128 ? 1.5 + 4.5 * (y - 70) / 58 : y < 190 ? 11 + 15 * (y - 134) / 56 : 33; }
-    for (var k = 0; k < 20; k++) {
-      var y = 44 + rnd() * 150, w = hw(y) * 0.8, x2 = 200 + (rnd() * 2 - 1) * w;
-      s += '<circle class="tw sp" cx="' + r1(x2) + '" cy="' + r1(y) + '" r="1.3" fill="#ffe7a3" style="animation-delay:-' + r1(rnd() * 2) + 's;animation-duration:' + r1(1.2 + rnd() * 1.4) + 's"/>';
-    }
-    for (var m = 0; m < 8; m++) {
-      var y2 = 204 + rnd() * 40, o = 33 + (y2 - 198) / 52 * 29 - 4 - rnd() * 7, sg = rnd() > 0.5 ? 1 : -1;
-      s += '<circle class="tw sp" cx="' + r1(200 + sg * o) + '" cy="' + r1(y2) + '" r="1.3" fill="#ffe7a3" style="animation-delay:-' + r1(rnd() * 2) + 's;animation-duration:' + r1(1.2 + rnd() * 1.4) + 's"/>';
-    }
-    s += '<circle cx="200" cy="34" r="2.2" fill="#ffd6a0" class="beacon"/>';
-    // immeubles proches (gauche et droite)
-    s += '<g fill="#111846">';
-    var wins = '';
-    [[-4, 110], [290, 404]].forEach(function (zone) {
-      for (var bx = zone[0]; bx < zone[1]; bx += 22) {
-        var bh = 38 + rnd() * 34, bw = 21;
-        s += '<rect x="' + bx + '" y="' + r1(250 - bh) + '" width="' + bw + '" height="' + r1(bh) + '"/><path d="M' + bx + ' ' + r1(250 - bh) + ' l4 -8 h' + (bw - 8) + ' l4 8z"/>';
-        for (var wy = 250 - bh + 6; wy < 240; wy += 10) for (var wx = bx + 4; wx < bx + bw - 4; wx += 7) {
-          if (rnd() > 0.6) wins += '<rect class="tw win" x="' + r1(wx) + '" y="' + r1(wy) + '" width="3" height="4.5" rx=".6" fill="#ffd98a" style="animation-delay:-' + r1(rnd() * 6) + 's;animation-duration:' + r1(4 + rnd() * 5) + 's"/>';
-        }
-      }
-    });
-    s += '</g>' + wins;
-    // Seine
-    s += '<rect y="250" width="400" height="50" fill="url(#riv)"/>';
-    for (var q = 0; q < 9; q++) {
-      s += '<rect class="wave" x="' + r1(rnd() * 360) + '" y="' + r1(256 + rnd() * 38) + '" width="' + r1(14 + rnd() * 26) + '" height="1.4" rx=".7" fill="#ffd9a0" opacity="' + r1(0.2 + rnd() * 0.3) + '" style="animation-delay:-' + r1(rnd() * 3) + 's;animation-duration:' + r1(2.5 + rnd() * 2) + 's"/>';
-    }
-    s += '<rect x="196" y="252" width="8" height="40" fill="#ffd9a0" opacity=".12"/>';
-    // bateau-mouche
-    s += '<g class="boat"><g transform="translate(0 262)"><path d="M0 8 L46 8 L40 15 L6 15 Z" fill="#0b1236"/><rect x="6" y="0" width="32" height="8" rx="2" fill="#1a2260"/>' +
-      '<rect x="10" y="2" width="4" height="3" fill="#ffd98a"/><rect x="17" y="2" width="4" height="3" fill="#ffd98a"/><rect x="24" y="2" width="4" height="3" fill="#ffd98a"/><rect x="31" y="2" width="4" height="3" fill="#ffd98a"/>' +
-      '<ellipse cx="23" cy="17" rx="26" ry="1.6" fill="#ffd9a0" opacity=".3"/></g></g>';
-    return s + '</svg>';
-  }
-
   // ---- Écran de bienvenue (page d'accueil de l'app) -----------------------
   function welcome() {
     stopTimer(); S = null;
     html(
-      '<div class="welcome"><div>' +
-      '<div class="scene">' + paris() + '<div class="scene-fade"></div><div class="flag"><i></i><i></i><i></i></div></div>' +
-      '<div class="wtitle"><h1>Examen civique</h1><p>Quel examen préparez-vous ?</p></div>' +
-      '<div class="lvs" id="lvs" role="group" aria-label="Choisir le parcours"></div></div>' +
-      '<div class="cta-wrap"><button class="cta" id="go">Commencer</button></div></div>'
+      '<div class="welcome"><img class="wbg" src="paris.svg" alt="Paris la nuit : la tour Eiffel illuminée et la Seine">' +
+      '<div class="wui"><div class="wtitle"><h1>Examen civique</h1><p>Quel examen préparez-vous ?</p></div>' +
+      '<div class="lvs" id="lvs" role="group" aria-label="Choisir le parcours"></div>' +
+      '<button class="cta" id="go">Commencer</button></div></div>'
     );
     var $lvs = document.getElementById('lvs');
     function draw() {
