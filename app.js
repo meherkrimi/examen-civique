@@ -42,6 +42,7 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
     flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
     volume: '<path d="M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 010 8"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
     shuffle: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
@@ -545,55 +546,97 @@
   }
 
   // ---- Résultat -----------------------------------------------------------
+  var R = null;   // résultat de la dernière session
+  function isGoodItem(it) { return it.picked !== null && it.opts[it.picked].good; }
+  function fmtLong(sec) { var m = Math.floor(sec / 60), s = sec % 60; return (m ? m + ' min ' : '') + s + ' s'; }
   function finish(timeout) {
     stopTimer();
     var items = S.items, total = items.length;
-    var score = items.filter(function (it) { return it.picked !== null && it.opts[it.picked].good; }).length;
+    var score = items.filter(isGoodItem).length;
     var secs = Math.round((Date.now() - S.start) / 1000);
     if (S.mode === 'exam') {
-      items.forEach(function (it) { record(it.id, it.picked !== null && it.opts[it.picked].good); });
+      items.forEach(function (it) { record(it.id, isGoodItem(it)); });
       var hist = load(LS.hist, []);
       hist.push({ d: Date.now(), score: score, total: total, secs: secs });
       save(LS.hist, hist);
     }
-    var pct = Math.round(score / total * 100);
-    var verdict = pct >= 80 ? 'Excellent résultat !' : pct >= 60 ? 'Bien, encore un effort.' : 'À retravailler, courage !';
-    var isExam = S.mode === 'exam' && total === EXAM_SIZE, pass = score >= PASS_MARK;
-    var kS = 0, kT = 0, sS = 0, sT = 0;
-    items.forEach(function (it) {
-      var good = it.picked !== null && it.opts[it.picked].good;
-      if (BYID[it.id].s) { sT++; if (good) sS++; } else { kT++; if (good) kS++; }
-    });
-    var badge = isExam ? '<div class="verdict ' + (pass ? 'ok' : 'ko') + '">' + icon(pass ? 'check' : 'x') + (pass ? 'Examen réussi' : 'Examen non réussi') + '</div>' : '<div class="verdict">Session terminée</div>';
-    var parts = '<div class="stats"><div class="stat"><b>' + kS + '/' + kT + '</b>connaissance</div>' + (sT ? '<div class="stat"><b>' + sS + '/' + sT + '</b>situations</div>' : '') + (isExam ? '<div class="stat"><b>' + PASS_MARK + '</b>à obtenir</div>' : '') + '</div>';
-    html('<div class="top"><button class="back" id="home">‹ Parcours</button></div>' +
-      '<div class="res">' + badge + (timeout ? '<p>Temps écoulé</p>' : '') +
-      '<div class="score">' + score + ' / ' + total + '</div><p>' + pct + ' % · durée ' + fmt(secs) + '</p>' + parts + '<p class="msg">' + verdict + '</p></div>' +
-      '<div class="row"><button class="btn primary" id="again">Recommencer</button><button class="btn" id="wrongs">Voir les erreurs</button></div><div id="rev"></div>');
-    var mode = S.mode, title = S.title, src = items.map(function (it) { return BYID[it.id]; });
-    on('#home', home);
-    on('#again', function () { if (mode === 'exam') startExam(); else startPractice(title, shuffle(src)); });
-    var only = false;
-    on('#wrongs', function (el) { only = !only; el.textContent = only ? 'Tout voir' : 'Voir les erreurs'; showReview(items, only); });
-    showReview(items, false);
+    R = { items: items, mode: S.mode, title: S.title, score: score, total: total, secs: secs, timeout: timeout, filter: null };
+    resultScreen();
   }
-  function showReview(items, onlyWrong) {
-    var out = '<h2>Correction</h2>';
-    items.forEach(function (it, n) {
-      var q = BYID[it.id];
-      var ok = it.picked !== null && it.opts[it.picked].good;
-      if (onlyWrong && ok) return;
-      out += '<div class="rev ' + (ok ? 'ok' : 'ko') + '"><div class="theme">' + (n + 1) + '. ' + (ok ? 'Correct' : 'Incorrect') + (q.s ? ' · mise en situation' : '') + '</div>' +
-        (q.s ? '<div class="sub" style="margin:2px 0 4px">' + esc(q.s) + '</div>' : '') +
-        '<div><b>' + esc(q.q) + '</b></div>';
-      if (it.picked === null) out += '<div class="sub">Pas de réponse</div>';
-      else if (!ok) out += '<div class="sub">Votre réponse : ' + esc(it.opts[it.picked].t) + '</div>';
-      var A = answersOf(q);
-      out += '<div>Réponse' + (A.length > 1 ? 's acceptables' : ' attendue') + ' :</div><ul class="ans">' +
-        A.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' + (q.e ? '<div class="sub" style="margin:4px 0 0">À retenir : ' + esc(q.e) + '</div>' : '') + (q.v === 0 ? '<div class="sub" style="margin:4px 0 0">Remarque : point non détaillé dans les fiches officielles.</div>' : '') + '</div>';
+  function resultScreen() {
+    stopTimer();
+    var items = R.items, total = R.total, score = R.score;
+    var pct = Math.round(score / total * 100);
+    var isExam = R.mode === 'exam' && total === EXAM_SIZE, pass = score >= PASS_MARK;
+    var kS = 0, kT = 0, sS = 0, sT = 0, th = {};
+    items.forEach(function (it) {
+      var q = BYID[it.id], good = isGoodItem(it);
+      if (q.s) { sT++; if (good) sS++; } else { kT++; if (good) kS++; }
+      var o = th[q.t] || (th[q.t] = { ok: 0, n: 0 }); o.n++; if (good) o.ok++;
     });
-    if (onlyWrong && out === '<h2>Correction</h2>') out += '<p class="sub">Aucune erreur, bravo !</p>';
-    document.getElementById('rev').innerHTML = out;
+    var verdict = pct >= 80 ? 'Excellent résultat !' : pct >= 60 ? 'Bien, encore un effort.' : 'À retravailler, courage !';
+    var badge = isExam ? '<span class="vd ' + (pass ? 'ok' : 'ko') + '">' + icon(pass ? 'check' : 'x') + (pass ? 'Examen réussi' : 'Examen non réussi') + '</span>' : '<span class="vd">Session terminée</span>';
+    var diff = score - PASS_MARK;
+    var gauge = isExam ? '<div class="gauge" role="img" aria-label="' + score + ' sur ' + total + ', seuil de réussite ' + PASS_MARK + '"><i class="' + (pass ? '' : 'lo') + '" style="width:' + pct + '%"></i><u style="left:' + (PASS_MARK / EXAM_SIZE * 100) + '%"></u></div>' +
+      '<div class="tl"><span>0</span><span class="seuil" style="right:' + (100 - PASS_MARK / EXAM_SIZE * 100) + '%">' + PASS_MARK + ' pour réussir</span><span>' + total + '</span></div>' : '';
+    var tiles = '<div class="rtiles"><div><b>' + kS + ' / ' + kT + '</b>connaissance</div>' + (sT ? '<div><b>' + sS + ' / ' + sT + '</b>situations</div>' : '') +
+      (isExam ? '<div><b>' + (diff >= 0 ? '+' : '−') + Math.abs(diff) + '</b>' + (diff >= 0 ? 'au-dessus du seuil' : 'sous le seuil') + '</div>' : '<div><b>' + pct + ' %</b>de réussite</div>') + '</div>';
+    var weakest = null;
+    var rows = Object.keys(th).map(Number).sort(function (a, b) { return a - b; }).map(function (t) {
+      var o = th[t], r = o.ok / o.n, weak = r < 0.6;
+      if (r < 1 && (!weakest || r < weakest.r)) weakest = { t: t, r: r };
+      return '<div class="rt"><div class="t"><span>' + esc(SHORT[t]) + '</span><span class="' + (weak ? 'wk' : 'mut') + '">' + o.ok + ' / ' + o.n + '</span></div>' +
+        '<div class="tb2"><i class="' + (weak ? 'w' : '') + '" style="width:' + Math.round(r * 100) + '%"></i></div></div>';
+    }).join('');
+    var nBad = items.filter(function (it) { return !isGoodItem(it); }).length;
+    var h = '<div class="top"><button class="back quit" id="home">' + icon('chev').replace('<svg class="i"', '<svg class="i flip"') + 'Parcours</button></div>' +
+      '<div class="rhero">' + badge + (R.timeout ? '<p class="rsub">Temps écoulé</p>' : '') +
+      '<div class="rscore">' + score + ' / ' + total + '</div><div class="rsub">' + pct + ' % · ' + fmtLong(R.secs) + '</div>' + gauge + tiles + '<p class="rmsg">' + verdict + '</p></div>' +
+      '<div class="lab2"><span>Résultat par thème</span></div><div class="panel rpad">' + rows + '</div>' +
+      (weakest ? '<button class="weak" id="weak"><span class="ic">' + icon('target') + '</span><b>À renforcer : ' + esc(THEMES[weakest.t]) + '</b><span class="ch">' + icon('chev') + '</span></button>' : '') +
+      '<div class="dock"><div class="in"><button class="btn primary" id="again">Recommencer</button><button class="btn" id="corr">Voir la correction' + (nBad ? ' · ' + nBad : '') + '</button></div></div>';
+    html(h, null, true);
+    on('#home', home);
+    on('#again', function () { if (R.mode === 'exam') startExam(); else startPractice(R.title, shuffle(R.items.map(function (it) { return BYID[it.id]; }))); });
+    on('#corr', correction);
+    if (weakest) on('#weak', function () { themeScreen(weakest.t); });
+  }
+  function correction() {
+    var items = R.items;
+    var wrong = items.filter(function (it) { return it.picked !== null && !isGoodItem(it); }).length;
+    var none = items.filter(function (it) { return it.picked === null; }).length;
+    var f = R.filter || (wrong + none ? 'err' : 'all');
+    var FIL = [['all', 'Toutes · ' + items.length], ['err', 'Erreurs · ' + wrong], ['none', 'Sans réponse · ' + none]];
+    var shown = items.map(function (it, n) { return [it, n]; }).filter(function (x) {
+      var it = x[0];
+      return f === 'all' || (f === 'err' ? it.picked !== null && !isGoodItem(it) : it.picked === null);
+    });
+    var h = '<div class="top"><button class="back quit" id="rback">' + icon('chev').replace('<svg class="i"', '<svg class="i flip"') + 'Résultat</button></div><h1>Correction</h1>' +
+      '<div class="seg top" role="group" aria-label="Filtrer la correction">' + FIL.map(function (c) {
+        return '<button data-f="' + c[0] + '" class="' + (c[0] === f ? 'on' : '') + '" aria-pressed="' + (c[0] === f) + '">' + c[1] + '</button>';
+      }).join('') + '</div>';
+    if (!shown.length) h += '<p class="empty">' + (f === 'err' ? 'Aucune erreur, bravo !' : 'Aucune question dans ce filtre.') + '</p>';
+    shown.forEach(function (x) {
+      var it = x[0], n = x[1], q = BYID[it.id], ok = isGoodItem(it);
+      var good = it.opts.filter(function (o) { return o.good; })[0].t;
+      var others = answersOf(q).filter(function (a) { return a !== good; });
+      h += '<div class="rv ' + (ok ? 'ok' : 'ko') + '"><div class="rh">' + icon(ok ? 'check' : 'x') + (q.s ? 'Situation' : 'Question') + ' ' + (n + 1) + ' · ' + esc(SHORT[q.t]) + '</div>' +
+        (q.s ? '<p class="sub" style="margin:4px 0 0">' + esc(q.s) + '</p>' : '') + '<b>' + esc(q.q) + '</b>' +
+        (it.picked === null ? '<div class="ln k">Pas de réponse</div>' : '<div class="ln ' + (ok ? 'g' : 'k') + '">Votre réponse : ' + esc(it.opts[it.picked].t) + '</div>') +
+        (ok ? '' : '<div class="ln g">Bonne réponse : ' + esc(good) + '</div>') +
+        (q.e || others.length || q.v === 0 ? '<details class="more"><summary>À retenir</summary>' +
+          (others.length ? '<p>Autre' + (others.length > 1 ? 's réponses acceptables' : ' réponse acceptable') + ' :</p><ul class="ans">' + others.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
+          (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
+          (q.v === 0 ? '<p class="mut">Remarque : point non détaillé dans les fiches officielles.</p>' : '') + '</details>' : '') + '</div>';
+    });
+    var nBad = wrong + none;
+    if (nBad) h += '<div class="dock"><div class="in"><button class="btn primary" id="redo">' + icon('redo') + 'Refaire les ' + nBad + ' erreur' + (nBad > 1 ? 's' : '') + '</button></div></div>';
+    html(h, null, !!nBad);
+    on('#rback', resultScreen);
+    on('[data-f]', function (el) { R.filter = el.getAttribute('data-f'); correction(); });
+    on('#redo', function () {
+      startPractice('Erreurs de la session', shuffle(items.filter(function (it) { return !isGoodItem(it); }).map(function (it) { return BYID[it.id]; })));
+    });
   }
 
   // ---- Toutes les questions ----------------------------------------------
