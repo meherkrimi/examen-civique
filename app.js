@@ -593,8 +593,8 @@
       '<div class="rhero">' + badge + (R.timeout ? '<p class="rsub">Temps écoulé</p>' : '') +
       '<div class="rscore">' + score + ' / ' + total + '</div><div class="rsub">' + pct + ' % · ' + fmtLong(R.secs) + '</div>' + gauge + tiles + '<p class="rmsg">' + verdict + '</p></div>' +
       '<div class="lab2"><span>Résultat par thème</span></div><div class="panel rpad">' + rows + '</div>' +
-      (weakest ? '<button class="weak" id="weak"><span class="ic">' + icon('target') + '</span><b>À renforcer : ' + esc(THEMES[weakest.t]) + '</b><span class="ch">' + icon('chev') + '</span></button>' : '') +
-      '<div class="dock"><div class="in"><button class="btn primary" id="again">Recommencer</button><button class="btn" id="corr">Voir la correction' + (nBad ? ' · ' + nBad : '') + '</button></div></div>';
+      (weakest ? '<button class="weak" id="weak"><span class="ic">' + icon('target') + '</span><b>À renforcer : ' + esc(SHORT[weakest.t]) + '</b><span class="ch">' + icon('chev') + '</span></button>' : '') +
+      '<div class="dock"><div class="in"><button class="btn primary" id="again">Recommencer</button><button class="btn" id="corr">Correction' + (nBad ? ' · ' + nBad : '') + '</button></div></div>';
     html(h, null, true);
     on('#home', home);
     on('#again', function () { if (R.mode === 'exam') startExam(); else startPractice(R.title, shuffle(R.items.map(function (it) { return BYID[it.id]; }))); });

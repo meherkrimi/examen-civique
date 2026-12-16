@@ -369,3 +369,9 @@ details.it>.ans{margin:0 0 10px}
 .rv details.more summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg);margin:-3px 10px 0 4px;transition:transform .15s}
 .rv details.more[open] summary::before{transform:rotate(-135deg);margin-top:3px}
 .rv details.more p{margin:6px 0}
+
+/* Ajustements petits écrans */
+.seg button{font-size:14px;padding:10px 2px;white-space:nowrap}
+.dock .btn{white-space:nowrap}
+.rv details.more summary::before{transform:rotate(-45deg);margin:0 10px 0 4px}
+.rv details.more[open] summary::before{transform:rotate(45deg);margin:-3px 10px 0 4px}
