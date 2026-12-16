@@ -9,7 +9,7 @@
   var EXAM_MINUTES = 45;       // durée de l'examen blanc
   var PASS_MARK = 32;          // bonnes réponses minimum (80 %)
   var EXPRESS_SIZE = 10;       // quiz express
-  var LS = { hist: 'ec_hist', wrong: 'ec_wrong', stats: 'ec_stats', seen: 'ec_welcome', viewed: 'ec_viewed' };
+  var LS = { hist: 'ec_hist', wrong: 'ec_wrong', stats: 'ec_stats', seen: 'ec_welcome', viewed: 'ec_viewed', cards: 'ec_cards', days: 'ec_days' };
 
   var THEMES = DATA.themes;
   var QS = DATA.questions;
@@ -38,6 +38,10 @@
     play: '<path d="M7 4l13 8-13 8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
     filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+    route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 000-6H9a3 3 0 010-6h7"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+    flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
+    volume: '<path d="M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 010 8"/>',
     shuffle: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
@@ -67,17 +71,19 @@
   function html(h, tab, dock) {
     $app.className = tab ? 'has-tabs' : (dock ? 'has-dock' : '');
     if (tab) {
-      var tabs = [['home', 'Accueil', 'home'], ['study', 'Réviser', 'book'], ['browse', 'Questions', 'list']];
+      var tabs = [['home', 'Parcours', 'route'], ['quiz', 'Quiz', 'bolt'], ['cards', 'Fiches', 'cards'], ['profile', 'Profil', 'user']];
       h += '<nav class="tabbar"><div>' + tabs.map(function (t) {
         return '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + icon(t[2]) + t[1] + '</button>';
       }).join('') + '</div></nav>';
     }
+    stopSpeak();
+    $app.style.paddingBottom = '';
     $app.innerHTML = h;
     window.scrollTo(0, 0);
     if (tab) {
       on('[data-tab]', function (el) {
         var t = el.getAttribute('data-tab');
-        if (t !== tab) ({ home: home, study: study, browse: browse })[t]();
+        if (t !== tab) ({ home: home, quiz: quiz, cards: fiches, profile: profile })[t]();
       });
     }
   }
@@ -87,7 +93,7 @@
     var st = load(LS.stats, {});
     var s = st[id] || { ok: 0, ko: 0 };
     if (ok) s.ok++; else s.ko++;
-    st[id] = s; save(LS.stats, st);
+    st[id] = s; save(LS.stats, st); touchDay();
     var wrong = load(LS.wrong, []);
     var i = wrong.indexOf(id);
     if (!ok && i < 0) wrong.push(id);
@@ -202,57 +208,206 @@
     on('#go', function () { save(LS.seen, 1); home(); });
   }
 
-  // ---- Accueil ------------------------------------------------------------
+  // ---- Illustrations des thèmes (dessins vectoriels) ---------------------
+  var SHORT = ['Principes', 'Institutions', 'Droits et devoirs', 'Histoire et géographie', 'Vie en société'];
+  var ART = [
+    { bg: '#e4ecfb', svg: '<rect x="5" y="6" width="8" height="22" fill="#1f3d73"/><rect x="13" y="6" width="8" height="22" fill="#fff" stroke="#c8d1e2"/><rect x="21" y="6" width="8" height="22" fill="#d93a3a"/>' },
+    { bg: '#e8eefb', svg: '<path d="M4 13L17 5l13 8z" fill="#1f3d73"/><rect x="7" y="15" width="3" height="11" fill="#8da4d3"/><rect x="13" y="15" width="3" height="11" fill="#8da4d3"/><rect x="19" y="15" width="3" height="11" fill="#8da4d3"/><rect x="25" y="15" width="3" height="11" fill="#8da4d3"/><rect x="4" y="27" width="26" height="3" fill="#1f3d73"/>' },
+    { bg: '#f3eadb', svg: '<path d="M17 5v22M6 9h22" stroke="#7a5a1d" stroke-width="2" fill="none"/><path d="M6 9l-4 9h8zM28 9l-4 9h8z" fill="#c99a3e"/><rect x="10" y="27" width="14" height="3" fill="#7a5a1d"/>' },
+    { bg: '#e1f0ea', svg: '<path d="M17 4l5 22H12z" fill="#2c6b57"/><rect x="9" y="26" width="16" height="3" fill="#2c6b57"/><path d="M13 14h8M12 19h10" stroke="#e1f0ea" stroke-width="2"/>' },
+    { bg: '#fbe9e4', svg: '<path d="M3 18l8-7 8 7v10H3z" fill="#c4553a"/><path d="M15 20l7-6 7 6v8H15z" fill="#e8a08c"/><rect x="8" y="22" width="4" height="6" fill="#fbe9e4"/>' }
+  ];
+  function art(t, size) {
+    var a = ART[t % ART.length];
+    return '<span class="ill" style="background:' + a.bg + ';width:' + size + 'px;height:' + size + 'px"><svg viewBox="0 0 34 34" aria-hidden="true">' + a.svg + '</svg></span>';
+  }
+
+  // ---- Série de jours -----------------------------------------------------
+  function dayKey(d) { d = d || new Date(); var m = d.getMonth() + 1, j = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (j < 10 ? '0' : '') + j; }
+  function touchDay() { var a = load(LS.days, []), k = dayKey(); if (a.indexOf(k) < 0) { a.push(k); save(LS.days, a.slice(-400)); } }
+  function daySet() { var s = {}; load(LS.days, []).forEach(function (k) { s[k] = 1; }); return s; }
+  function streak() {
+    var s = daySet(), d = new Date();
+    if (!s[dayKey(d)]) d.setDate(d.getDate() - 1);
+    var n = 0;
+    while (s[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+
+  // ---- Parcours (accueil) -------------------------------------------------
+  function themeStats() {
+    var m = masteredSet();
+    return THEMES.map(function (name, t) {
+      var all = QS.filter(function (q) { return q.t === t; });
+      return { t: t, name: name, k: all.filter(function (q) { return m[q.id]; }).length, total: all.length };
+    });
+  }
+  function lrow(id, ic, title, sub, end, off) {
+    return '<button class="li" id="' + id + '"' + (off ? ' disabled' : '') + '><span class="ic">' + icon(ic) + '</span><span class="tt"><b>' + title + '</b><small>' + sub + '</small></span>' + end + '</button>';
+  }
   function home() {
     stopTimer(); S = null;
-    var hist = load(LS.hist, []);
-    var wrong = load(LS.wrong, []).filter(function (id) { return BYID[id]; });
-    var m = masteredSet(), nm = Object.keys(m).length;
-    var pct = Math.round(nm / QS.length * 100);
-    var bestH = hist.reduce(function (a, x) { return !a || x.score / x.total > a.score / a.total ? x : a; }, null);
-    var seenN = Object.keys(viewedMap()).filter(function (id) { return BYID[id]; }).length;
-    var perTheme = THEMES.map(function (name, t) {
-      var all = QS.filter(function (q) { return q.t === t; });
-      return { name: name, n: all.filter(function (q) { return m[q.id]; }).length, total: all.length };
-    });
-    function row(id, ic, title, sub, end) {
-      return '<button class="li" id="' + id + '"><span class="ic">' + icon(ic) + '</span><span class="tt"><b>' + title + '</b><small>' + sub + '</small></span>' + end + '</button>';
-    }
-    var chev = '<span class="ch">' + icon('chev') + '</span>';
-    var h = '<div class="hh"><div><div class="mut">Carte de résident</div><h1>Bonjour</h1></div><div class="flag"><i></i><i></i><i></i></div></div>' +
-      '<div class="lab2"><span>Votre progression</span><span>' + nm + ' / ' + QS.length + ' maîtrisées</span></div>' +
-      '<div class="panel">' + perTheme.map(function (t) {
-        return '<div class="tr"><div class="t"><span>' + esc(t.name) + '</span><span class="mut">' + t.n + ' / ' + t.total + '</span></div>' +
-          '<div class="tb2" role="progressbar" aria-label="' + esc(t.name) + '" aria-valuemin="0" aria-valuemax="' + t.total + '" aria-valuenow="' + t.n + '"><i style="width:' + Math.round(t.n / t.total * 100) + '%"></i></div></div>';
-      }).join('') + '</div>' +
-      '<div class="stt"><div><b>' + pct + ' %</b>maîtrisé</div><div><b>' + hist.length + '</b>examen' + (hist.length > 1 ? 's' : '') + '</div><div><b>' + (bestH ? bestH.score + ' / ' + bestH.total : '–') + '</b>meilleur</div></div>' +
-      '<button class="mainb" id="exam"><span class="ic">' + icon('timer') + '</span><span class="tt"><b>Examen blanc</b><small>' + EXAM_SIZE + ' questions · ' + EXAM_MINUTES + ' min · ' + PASS_MARK + ' pour réussir</small></span>' + chev + '</button>' +
-      '<div class="lab2"><span>S’entraîner</span></div>' +
-      '<div class="panel">' +
-      row('express', 'bolt', 'Quiz express', EXPRESS_SIZE + ' questions au hasard', chev) +
-      row('sits', 'cards', 'Mises en situation', SITS.length + ' cas concrets', chev) +
-      '<button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? 'À revoir et refaire' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="bd">' + wrong.length + '</span>' : '') + '</button>' +
-      row('browse', 'list', 'Parcourir les questions', seenN + ' / ' + (QS.length + SITS.length) + ' vues', chev) +
-      '</div>';
-    if (hist.length) {
-      h += '<div class="lab2"><span>Derniers examens</span></div><div class="panel">' + hist.slice(-3).reverse().map(function (x) {
-        var pass = x.score >= PASS_MARK && x.total === EXAM_SIZE;
-        return '<div class="ex"><span>' + dateFr(x.d) + ' · ' + fmt(x.secs) + '</span><span class="' + (pass ? 'okt' : 'kot') + '">' + (pass ? 'Réussi' : 'Non réussi') + ' · ' + x.score + ' / ' + x.total + '</span></div>';
-      }).join('') + '</div><button class="back" id="reset">Effacer ma progression</button>';
-    }
-    h += '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste CR). Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
+    var ts = themeStats(), nm = ts.reduce(function (a, x) { return a + x.k; }, 0);
+    var pct = Math.round(nm / QS.length * 100), sk = streak(), C = 2 * Math.PI * 26;
+    var h = '<div class="brand"><span class="flagi"><i></i><i></i><i></i></span><h1>Examen civique</h1></div><p class="subc">Carte de résident · ' + QS.length + ' questions</p>' +
+      '<div class="sum"><div class="progtxt"><b>Prêt à ' + pct + ' %</b><span>' + nm + ' / ' + QS.length + ' questions maîtrisées</span>' +
+      '<span class="streak">' + icon('flame') + sk + ' jour' + (sk > 1 ? 's' : '') + '</span></div>' +
+      '<svg class="rg" viewBox="0 0 64 64" role="img" aria-label="' + pct + ' pour cent maîtrisé"><circle cx="32" cy="32" r="26" class="bg"/><circle cx="32" cy="32" r="26" class="fg" stroke-dasharray="' + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">' + pct + '%</text></svg></div>' +
+      '<div class="path">' + ts.map(function (x) {
+        var p = Math.round(x.k / x.total * 100), st = x.k === x.total ? 'done' : x.k > 0 ? 'cur' : '';
+        var info = st === 'done' ? '<span class="bdg">Complété 100 %</span>' : st === 'cur' ? '<small>En cours · ' + p + ' %</small><span class="tb2" role="progressbar" aria-label="' + esc(x.name) + '" aria-valuemin="0" aria-valuemax="' + x.total + '" aria-valuenow="' + x.k + '"><i style="width:' + p + '%"></i></span>' : '<small>Pas commencé</small>';
+        return '<button class="tcard ' + st + '" data-t="' + x.t + '">' + art(x.t, 52) + '<span class="tt"><b>' + (x.t + 1) + '. ' + esc(SHORT[x.t]) + '</b>' + info + '</span>' + (st === 'done' ? '' : '<span class="ch">' + icon('chev') + '</span>') + '</button>';
+      }).join('') + '</div>';
     html(h, 'home');
+    on('[data-t]', function (el) { themeScreen(+el.getAttribute('data-t')); });
+  }
+
+  // ---- Un thème : quiz, situations, fiches --------------------------------
+  function themeScreen(t) {
+    var ts = themeStats()[t], m = masteredSet();
+    var qs = QS.filter(function (q) { return q.t === t; }), ss = SITS.filter(function (q) { return q.t === t; });
+    var todo = qs.filter(function (q) { return !m[q.id]; });
+    var p = Math.round(ts.k / ts.total * 100), chev = '<span class="ch">' + icon('chev') + '</span>';
+    var h = '<div class="top"><button class="back quit" id="back">' + icon('chev').replace('<svg class="i"', '<svg class="i flip"') + 'Parcours</button></div>' +
+      '<div class="thead">' + art(t, 72) + '<div class="tt"><h1>' + esc(ts.name) + '</h1><small>' + ts.k + ' / ' + ts.total + ' maîtrisées · ' + p + ' %</small></div></div>' +
+      '<div class="pbar big"><i style="width:' + p + '%"></i></div>' +
+      '<div class="panel">' +
+      lrow('tq', 'bolt', 'Quiz : à travailler', todo.length ? todo.length + ' question' + (todo.length > 1 ? 's' : '') + ' pas encore maîtrisée' + (todo.length > 1 ? 's' : '') : 'Tout est maîtrisé', todo.length ? chev : '', !todo.length) +
+      lrow('ta', 'redo', 'Quiz : toutes les questions', qs.length + ' questions', chev) +
+      lrow('ts', 'cards', 'Mises en situation', ss.length + ' cas concrets', chev) +
+      lrow('tf', 'list', 'Fiches de révision', (qs.length + ss.length) + ' fiches', chev) + '</div>';
+    html(h, 'home');
+    on('#back', home);
+    on('#tq', function () { startPractice(ts.name, shuffle(todo)); });
+    on('#ta', function () { startPractice(ts.name, shuffle(qs)); });
+    on('#ts', function () { startPractice('Situations : ' + ts.name, shuffle(ss)); });
+    on('#tf', function () { fiches(t); });
+  }
+
+  // ---- Onglet Quiz --------------------------------------------------------
+  function quiz() {
+    stopTimer(); S = null;
+    var wrong = load(LS.wrong, []).filter(function (id) { return BYID[id]; });
+    var chev = '<span class="ch">' + icon('chev') + '</span>';
+    var h = '<h1>Quiz</h1><p class="sub">Entraînez-vous ou passez un examen blanc.</p>' +
+      '<button class="mainb" id="exam"><span class="ic">' + icon('timer') + '</span><span class="tt"><b>Examen blanc</b><small>' + EXAM_SIZE + ' questions · ' + EXAM_MINUTES + ' min · ' + PASS_MARK + ' pour réussir</small></span>' + chev + '</button>' +
+      '<div class="lab2"><span>S’entraîner</span></div><div class="panel">' +
+      lrow('express', 'bolt', 'Quiz express', EXPRESS_SIZE + ' questions au hasard', chev) +
+      lrow('sits', 'cards', 'Mises en situation', SITS.length + ' cas concrets', chev) +
+      '<button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? 'À revoir et refaire' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="bd">' + wrong.length + '</span>' : '') + '</button>' +
+      lrow('bytheme', 'list', 'Réviser par thème', 'À travailler seulement, ou tout revoir', chev) + '</div>';
+    html(h, 'quiz');
     on('#exam', startExam);
     on('#sits', function () { startPractice('Mises en situation', shuffle(SITS)); });
     on('#express', function () { startPractice('Quiz express', shuffle(QS).slice(0, EXPRESS_SIZE)); });
     on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
-    on('#browse', browse);
+    on('#bytheme', study);
+  }
+
+  // ---- Profil -------------------------------------------------------------
+  function profile() {
+    stopTimer(); S = null;
+    var hist = load(LS.hist, []), m = masteredSet(), nm = Object.keys(m).length, pct = Math.round(nm / QS.length * 100);
+    var bestH = hist.reduce(function (a, x) { return !a || x.score / x.total > a.score / a.total ? x : a; }, null);
+    var wrong = load(LS.wrong, []).filter(function (id) { return BYID[id]; });
+    var sk = streak(), set = daySet(), now = new Date(), dow = (now.getDay() + 6) % 7, L = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    var wk = L.map(function (l, i) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + i), on_ = !!set[dayKey(d)];
+      return '<span class="wd' + (on_ ? ' on' : i === dow ? ' now' : '') + '">' + l + '<i></i></span>';
+    }).join('');
+    var h = '<h1>Profil</h1>' +
+      '<div class="hero"><div class="hr1">' + icon('flame') + '<div><b>' + sk + ' jour' + (sk > 1 ? 's' : '') + '</b><span>' + (sk ? 'd’étude consécutifs' : 'Étudiez aujourd’hui pour démarrer votre série') + '</span></div></div><div class="week">' + wk + '</div></div>' +
+      '<div class="stt"><div><b>' + pct + ' %</b>maîtrisé</div><div><b>' + hist.length + '</b>examen' + (hist.length > 1 ? 's' : '') + '</div><div><b>' + (bestH ? bestH.score + ' / ' + bestH.total : '–') + '</b>meilleur</div></div>';
+    if (hist.length) {
+      h += '<div class="lab2"><span>Derniers examens</span></div><div class="panel">' + hist.slice(-3).reverse().map(function (x) {
+        var pass = x.score >= PASS_MARK && x.total === EXAM_SIZE;
+        return '<div class="ex"><span>' + dateFr(x.d) + ' · ' + fmt(x.secs) + '</span><span class="' + (pass ? 'okt' : 'kot') + '">' + (pass ? 'Réussi' : 'Non réussi') + ' · ' + x.score + ' / ' + x.total + '</span></div>';
+      }).join('') + '</div>';
+    }
+    h += '<div class="panel" style="margin-top:12px"><button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? wrong.length + ' à revoir' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="ch">' + icon('chev') + '</span>' : '') + '</button></div>' +
+      '<button class="back" id="reset">Effacer ma progression</button>' +
+      '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste CR). Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
+    html(h, 'profile');
+    on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
     on('#reset', function () {
-      if (confirm('Effacer l’historique, les statistiques, la liste des erreurs et les questions vues ?')) {
-        [LS.hist, LS.wrong, LS.stats, LS.viewed].forEach(function (k) { localStorage.removeItem(k); });
-        home();
+      if (confirm('Effacer l’historique, les statistiques, les erreurs, les fiches et la série de jours ?')) {
+        [LS.hist, LS.wrong, LS.stats, LS.viewed, LS.cards, LS.days].forEach(function (k) { localStorage.removeItem(k); });
+        profile();
       }
     });
+  }
+
+  // ---- Fiches de révision -------------------------------------------------
+  var FC = { f: 'all', i: 0 };
+  function speak(text) {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; speechSynthesis.speak(u);
+  }
+  function stopSpeak() { if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (e) {} } }
+  function fichesSeg(active) {
+    return '<div class="seg top" role="group" aria-label="Affichage"><button data-sv="deck" class="' + (active === 'deck' ? 'on' : '') + '" aria-pressed="' + (active === 'deck') + '">Fiches</button><button data-sv="list" class="' + (active === 'list' ? 'on' : '') + '" aria-pressed="' + (active === 'list') + '">Liste</button></div>';
+  }
+  function fiches(preTheme) {
+    stopTimer(); S = null;
+    if (typeof preTheme === 'number') { FC.f = 't' + preTheme; FC.i = 0; }
+    var cm = load(LS.cards, {});
+    var all = QS.concat(SITS).map(function (q, k) { return [q, k]; }).sort(function (a, b) { return a[0].t - b[0].t || a[1] - b[1]; }).map(function (x) { return x[0]; });
+    function inF(q) {
+      var f = FC.f;
+      if (f === 'all') return true;
+      if (f === 'todo') return !cm[q.id];
+      if (f === 'rev') return cm[q.id] === 'r';
+      return q.t === +f.slice(1);
+    }
+    var deck = all.filter(inF);
+    var nTodo = all.filter(function (q) { return !cm[q.id]; }).length, nRev = all.filter(function (q) { return cm[q.id] === 'r'; }).length;
+    var CH = [['all', 'Toutes · ' + all.length], ['todo', 'À faire · ' + nTodo], ['rev', 'À revoir · ' + nRev]].concat(SHORT.map(function (s, i) { return ['t' + i, s]; }));
+    var h = '<h1>Fiches</h1>' + fichesSeg('deck') +
+      '<div class="fchips" role="group" aria-label="Filtrer les fiches">' + CH.map(function (c) {
+        return '<button data-f="' + c[0] + '" class="' + (c[0] === FC.f ? 'on' : '') + '" aria-pressed="' + (c[0] === FC.f) + '">' + esc(c[1]) + '</button>';
+      }).join('') + '</div>';
+    var q = deck[FC.i];
+    if (!deck.length) {
+      h += '<p class="empty">Aucune fiche dans ce filtre.</p>';
+    } else if (!q) {
+      h += '<div class="fiche center"><b class="ftitle">Paquet terminé</b><p class="sub">Vous avez parcouru ' + deck.length + ' fiche' + (deck.length > 1 ? 's' : '') + '.</p><button class="btn primary" id="again">Recommencer</button></div>';
+    } else {
+      var A = answersOf(q), a = ART[q.t % ART.length], state = cm[q.id];
+      h += '<div class="fiche"><div class="banner" style="background:' + a.bg + '"><svg viewBox="0 0 34 34" aria-hidden="true">' + a.svg + '</svg></div>' +
+        '<div class="fmeta"><span>' + esc(SHORT[q.t]) + ' · Fiche ' + (FC.i + 1) + ' / ' + deck.length + '</span>' + (state ? '<span class="' + (state === 'm' ? 'okt' : 'kot') + '">' + (state === 'm' ? 'Maîtrisé' : 'À revoir') + '</span>' : '') + '</div>' +
+        (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
+        '<b class="ftitle">' + esc(q.q) + '</b>' +
+        (A.length > 1 ? '<ul class="ans">' + A.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="fans">' + esc(A[0]) + '</p>') +
+        (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
+        (q.v === 0 ? '<p class="sub" style="margin:8px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '') +
+        ('speechSynthesis' in window ? '<button class="listen" id="listen">' + icon('volume') + '<span>Écouter</span></button>' : '') +
+        '<div class="fbtns"><button class="btn bko" id="rev">À revoir</button><button class="btn bok" id="ok">Maîtrisé</button></div>' +
+        '<div class="fnav"><button class="back" id="fprev"' + (FC.i ? '' : ' disabled') + '>‹ Précédente</button><button class="back" id="fnext">Suivante ›</button></div></div>';
+    }
+    html(h, 'cards');
+    var onChip = document.querySelector('.fchips .on'); if (onChip) { var fc = onChip.parentNode; fc.scrollLeft = onChip.offsetLeft - 12; }
+    on('[data-sv]', function (el) { if (el.getAttribute('data-sv') === 'list') browse(); });
+    on('[data-f]', function (el) { FC.f = el.getAttribute('data-f'); FC.i = 0; fiches(); });
+    on('#again', function () { FC.i = 0; fiches(); });
+    on('#fprev', function () { if (FC.i > 0) { FC.i--; fiches(); } });
+    on('#fnext', function () { FC.i++; fiches(); });
+    if (q) {
+      markViewed(q.id, true);
+      on('#listen', function (el) {
+        if ('speechSynthesis' in window && speechSynthesis.speaking) { stopSpeak(); el.querySelector('span').textContent = 'Écouter'; return; }
+        speak((q.s ? q.s + ' ' : '') + q.q + ' Réponse : ' + answersOf(q).join(' ; ou ') + '.' + (q.e ? ' À retenir : ' + q.e : ''));
+        el.querySelector('span').textContent = 'Arrêter';
+      });
+      var mark = function (v) {
+        var mm = load(LS.cards, {}); mm[q.id] = v; save(LS.cards, mm); touchDay();
+        var leaves = FC.f === 'todo' || (FC.f === 'rev' && v === 'm');   // la fiche sort du paquet : on reste à la même place
+        if (!leaves) FC.i++;
+        fiches();
+      };
+      on('#rev', function () { mark('r'); });
+      on('#ok', function () { mark('m'); });
+    }
   }
 
   // ---- Réviser (thèmes) ---------------------------------------------------
@@ -264,7 +419,7 @@
     var todoAll = pool.filter(function (q) { return !done(q); });
     function keep(list) { return ST.todo ? list.filter(function (q) { return !done(q); }) : list; }
     var mixN = keep(pool).length;
-    var h = '<h1>Réviser</h1><p class="sub">Choisissez un thème. La correction s’affiche après chaque question.</p>' +
+    var h = '<button class="back quit" id="qback">' + icon('chev').replace('<svg class="i"', '<svg class="i flip"') + 'Quiz</button><h1>Réviser par thème</h1><p class="sub">Choisissez un thème. La correction s’affiche après chaque question.</p>' +
       '<div class="seg top" id="kind" role="group" aria-label="Type de question">' +
       '<button data-v="know" class="' + (know ? 'on' : '') + '" aria-pressed="' + know + '">Connaissance · ' + QS.length + '</button>' +
       '<button data-v="sit" class="' + (!know ? 'on' : '') + '" aria-pressed="' + !know + '">Situations · ' + SITS.length + '</button></div>' +
@@ -281,7 +436,8 @@
         '<span class="ch">' + icon(fin ? 'check' : 'chev') + '</span></button>';
     });
     h += '</div><p class="mut note2">Une question est maîtrisée quand vous l’avez réussie et qu’elle ne figure pas dans vos erreurs.</p>';
-    html(h, 'study');
+    html(h, 'quiz');
+    on('#qback', quiz);
     on('#kind button', function (el) { ST.kind = el.getAttribute('data-v'); study(); });
     on('#todo', function () { ST.todo = !ST.todo; study(); });
     on('#mix', function () { if (mixN) startPractice(know ? 'Tous les thèmes' : 'Mises en situation', shuffle(keep(pool))); });
@@ -334,9 +490,9 @@
         return '<button data-j="' + j + '" class="' + (j === S.i ? 'c' : x.picked !== null ? 'a' : '') + '" aria-label="Question ' + (j + 1) + (x.picked !== null ? ', répondue' : ', sans réponse') + '"' + (j === S.i ? ' aria-current="true"' : '') + '>' + (j + 1) + '</button>';
       }).join('') + '</div>';
     }
-    h += '<div class="theme">' + (q.s ? 'Situation' : 'Connaissance') + ' · ' + esc(THEMES[q.t]) + '</div>' +
+    h += '<div class="qcard">' + art(q.t, 48) + '<div class="theme">' + (q.s ? 'Situation' : 'Connaissance') + ' · ' + esc(THEMES[q.t]) + '</div>' +
       (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
-      '<div class="q">' + esc(q.q) + '</div>';
+      '<div class="q">' + esc(q.q) + '</div></div>';
     it.opts.forEach(function (o, k) {
       var cls = 'opt';
       if (revealed) { if (o.good) cls += ' good'; else if (it.picked === k) cls += ' bad'; else cls += ' dim'; }
@@ -345,27 +501,30 @@
       h += '<button class="' + cls + '" data-k="' + k + '"' + (revealed ? ' disabled' : '') + ' aria-label="Réponse ' + 'ABCD'[k] + (revealed && o.good ? ', bonne réponse' : '') + (revealed && it.picked === k && !o.good ? ', votre réponse, fausse' : '') + '"><b>' + badge + '</b><span>' + esc(o.t) + '</span></button>';
     });
     if (exam) h += '<p class="mut note2">La correction s’affiche à la fin de l’examen. Vous pouvez revenir sur une question avec le bandeau du haut.</p>';
+    var last = S.i === n - 1;
+    var canNext = exam ? it.picked !== null : revealed;
     if (revealed) {
       var ok = it.opts[it.picked].good;
       var shown = it.opts.filter(function (o) { return o.good; })[0].t;
       var others = answersOf(q).filter(function (a) { return a !== shown; });
-      h += '<div class="fb ' + (ok ? 'ok' : 'ko') + '" role="status" aria-live="polite"><b class="fbt">' + icon(ok ? 'check' : 'x') + (ok ? 'Bonne réponse' : 'Mauvaise réponse') + '</b>';
-      if (!ok) h += '<div class="fbd">Bonne réponse : ' + esc(shown) + '</div>';
-      if (others.length) {
-        h += '<div class="fbd">Autre' + (others.length > 1 ? 's réponses acceptables' : ' réponse acceptable') + ' :</div><ul class="ans">' +
-          others.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>';
-      }
-      h += '</div>';
-      if (q.e) h += '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>';
-      if (q.v === 0) h += '<p class="sub" style="margin:8px 0 0">Remarque : ce point n’est pas détaillé dans les fiches officielles, à vérifier.</p>';
+      h += '<div class="sheet" role="status" aria-live="polite"><div class="grip"></div><div class="sbody"><b class="fbt ' + (ok ? 'ok' : 'ko') + '">' + icon(ok ? 'check' : 'x') + (ok ? 'Bonne réponse' : 'Mauvaise réponse') + '</b>' +
+        (!ok ? '<p>Bonne réponse : ' + esc(shown) + '</p>' : '') +
+        (others.length ? '<p>Autre' + (others.length > 1 ? 's réponses acceptables' : ' réponse acceptable') + ' :</p><ul class="ans">' + others.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
+        (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
+        (q.v === 0 ? '<p class="mut">Remarque : ce point n’est pas détaillé dans les fiches officielles, à vérifier.</p>' : '') +
+        '</div><button class="btn primary" id="next">' + (last ? 'Voir le résultat' : 'Continuer') + '</button></div>';
+    } else {
+      var label = exam ? (last ? 'Terminer l’examen' : 'Suivant') : 'Choisissez une réponse';
+      h += '<div class="dock"><div class="in">' + (exam && S.i > 0 ? '<button class="btn ghost" id="prev">Précédente</button>' : '') +
+        '<button class="btn primary" id="next"' + (canNext ? '' : ' disabled') + '>' + label + '</button></div></div>';
     }
-    var last = S.i === n - 1;
-    var canNext = exam ? it.picked !== null : revealed;
-    var label = exam ? (last ? 'Terminer l’examen' : 'Suivant') : (revealed ? (last ? 'Voir le résultat' : 'Suivant') : 'Choisissez une réponse');
-    h += '<div class="dock"><div class="in">' + (exam && S.i > 0 ? '<button class="btn ghost" id="prev">Précédente</button>' : '') +
-      '<button class="btn primary" id="next"' + (canNext ? '' : ' disabled') + '>' + label + '</button></div></div>';
     html(h, null, true);
-    if (revealed) { var fbEl = document.querySelector('.fb'); if (fbEl && fbEl.scrollIntoView) fbEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    if (revealed) {
+      var sh = document.querySelector('.sheet'), os = document.querySelectorAll('.opt'), lo = os[os.length - 1];
+      $app.className = 'has-sheet'; $app.style.paddingBottom = (sh.offsetHeight + 16) + 'px';
+      var over = lo.getBoundingClientRect().bottom - sh.getBoundingClientRect().top + 8;
+      if (over > 0) window.scrollBy(0, over);
+    }
     if (exam) { var cur = document.querySelector('#strip .c'), strip = document.getElementById('strip'); if (cur) strip.scrollLeft = cur.offsetLeft - strip.clientWidth / 2 + cur.offsetWidth / 2; }
 
     on('#quit', function () { if (confirm('Quitter ? La session en cours sera perdue.')) home(); });
@@ -407,7 +566,7 @@
     });
     var badge = isExam ? '<div class="verdict ' + (pass ? 'ok' : 'ko') + '">' + icon(pass ? 'check' : 'x') + (pass ? 'Examen réussi' : 'Examen non réussi') + '</div>' : '<div class="verdict">Session terminée</div>';
     var parts = '<div class="stats"><div class="stat"><b>' + kS + '/' + kT + '</b>connaissance</div>' + (sT ? '<div class="stat"><b>' + sS + '/' + sT + '</b>situations</div>' : '') + (isExam ? '<div class="stat"><b>' + PASS_MARK + '</b>à obtenir</div>' : '') + '</div>';
-    html('<div class="top"><button class="back" id="home">‹ Accueil</button></div>' +
+    html('<div class="top"><button class="back" id="home">‹ Parcours</button></div>' +
       '<div class="res">' + badge + (timeout ? '<p>Temps écoulé</p>' : '') +
       '<div class="score">' + score + ' / ' + total + '</div><p>' + pct + ' % · durée ' + fmt(secs) + '</p>' + parts + '<p class="msg">' + verdict + '</p></div>' +
       '<div class="row"><button class="btn primary" id="again">Recommencer</button><button class="btn" id="wrongs">Voir les erreurs</button></div><div id="rev"></div>');
@@ -440,7 +599,7 @@
   // ---- Toutes les questions ----------------------------------------------
   var BR = { type: 'all', theme: -1, view: 'all', term: '', open: false };   // filtres conservés en revenant de la lecture
   function viewedMap() { return load(LS.viewed, {}); }
-  function markViewed(id, v) { var m = viewedMap(); if (v) m[id] = 1; else delete m[id]; save(LS.viewed, m); }
+  function markViewed(id, v) { var m = viewedMap(); if (v) { m[id] = 1; touchDay(); } else delete m[id]; save(LS.viewed, m); }
   function answersHtml(q) {
     return (q.s ? '<p class="qq">' + esc(q.q) + '</p>' : '') + '<ul class="ans">' +
       answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
@@ -475,14 +634,15 @@
     var TYPES = [['all', 'Tout'], ['know', 'Connaissance'], ['sit', 'Situations']];
     var TYPE_LABEL = { know: 'Connaissance', sit: 'Situations' };
     var ALL = QS.length + SITS.length;
-    html('<div class="qh"><h1>Questions</h1><span class="mut" id="tot"></span></div>' +
-      '<div class="pbar"><i id="totbar"></i></div>' +
+    html('<div class="qh"><h1>Fiches</h1><span class="mut" id="tot"></span></div>' +
+      '<div class="pbar"><i id="totbar"></i></div>' + fichesSeg('list') +
       '<div class="sbar"><label class="srch">' + icon('search') + '<input type="search" id="s" placeholder="Rechercher" autocomplete="off" aria-label="Rechercher une question" value="' + esc(BR.term) + '"></label>' +
       '<button class="fbtn" id="fbtn" aria-expanded="' + BR.open + '" aria-controls="fpanel">' + icon('filter') + 'Filtres<span class="tg cnt" id="fcnt"></span></button></div>' +
       '<div class="fpanel" id="fpanel"' + (BR.open ? '' : ' hidden') + '><div class="seg" id="types" role="group" aria-label="Type de question"></div><div class="fthemes" id="themes" role="group" aria-label="Thème"></div></div>' +
       '<div class="tabs2" id="views" role="group" aria-label="État de la question"></div>' +
       '<div class="tags2" id="tags"></div>' +
-      '<div class="lrow"><span class="mut" id="count"></span><button class="play" id="play"></button></div><div id="list"></div>', 'browse');
+      '<div class="lrow"><span class="mut" id="count"></span><button class="play" id="play"></button></div><div id="list"></div>', 'cards');
+    on('[data-sv]', function (el) { if (el.getAttribute('data-sv') === 'deck') fiches(); });
     var $s = document.getElementById('s'), $l = document.getElementById('list'), $p = document.getElementById('play');
     var $ty = document.getElementById('types'), $vw = document.getElementById('views'), $th = document.getElementById('themes');
     var $tags = document.getElementById('tags'), $fp = document.getElementById('fpanel'), $fb = document.getElementById('fbtn');
