@@ -208,32 +208,46 @@
     var wrong = load(LS.wrong, []).filter(function (id) { return BYID[id]; });
     var m = masteredSet(), nm = Object.keys(m).length;
     var pct = Math.round(nm / QS.length * 100);
-    var last = hist.length ? hist[hist.length - 1] : null;
-    var best = hist.reduce(function (a, h) { return Math.max(a, Math.round(h.score / h.total * 100)); }, 0);
-    var C = 2 * Math.PI * 42, off = C * (1 - nm / QS.length);
-    var msg = nm === 0 ? 'Lancez un premier quiz pour commencer.' : (pct >= 80 ? 'Excellent niveau, continuez !' : (pct >= 40 ? 'Belle progression.' : 'C’est un bon début.'));
-    var h = '<div class="greet"><div><h1>Bonjour</h1><p class="sub" style="margin:0">Carte de résident · ' + QS.length + ' questions</p></div><div class="flag"><i></i><i></i><i></i></div></div>' +
-      '<div class="prog"><div class="ring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" cx="50" cy="50" r="42" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg><b>' + pct + '%</b></div>' +
-      '<div class="progtxt"><h3>' + nm + ' / ' + QS.length + ' maîtrisées</h3><p>' + msg + '</p>' +
-      '</div><div class="stats wide"><div class="stat"><b>' + hist.length + '</b>examens</div><div class="stat"><b>' + (last ? Math.round(last.score / last.total * 100) + '%' : '–') + '</b>dernier</div><div class="stat"><b>' + (hist.length ? best + '%' : '–') + '</b>meilleur</div></div></div>' +
-      '<button class="act main" id="exam"><div class="ic">' + icon('timer') + '</div><div><b>Examen blanc</b><span>' + EXAM_SIZE + ' questions · ' + EXAM_MINUTES + ' min · format officiel</span></div><div class="chev">' + icon('chev') + '</div></button>' +
-      '<button class="act" id="sits"><div class="ic">' + icon('cards') + '</div><div><b>Mises en situation</b><span>' + SITS.length + ' cas concrets expliqués</span></div><div class="chev">' + icon('chev') + '</div></button>' +
-      '<div class="grid2"><button class="act" id="express"><div class="ic">' + icon('bolt') + '</div><div><b>Quiz express</b><span>' + EXPRESS_SIZE + ' questions</span></div></button>' +
-      '<button class="act" id="wrong"' + (wrong.length ? '' : ' disabled') + '><div class="ic">' + icon('redo') + '</div><div><b>Mes erreurs</b><span>' + wrong.length + ' à revoir</span></div></button></div>';
+    var bestH = hist.reduce(function (a, x) { return !a || x.score / x.total > a.score / a.total ? x : a; }, null);
+    var seenN = Object.keys(viewedMap()).filter(function (id) { return BYID[id]; }).length;
+    var perTheme = THEMES.map(function (name, t) {
+      var all = QS.filter(function (q) { return q.t === t; });
+      return { name: name, n: all.filter(function (q) { return m[q.id]; }).length, total: all.length };
+    });
+    function row(id, ic, title, sub, end) {
+      return '<button class="li" id="' + id + '"><span class="ic">' + icon(ic) + '</span><span class="tt"><b>' + title + '</b><small>' + sub + '</small></span>' + end + '</button>';
+    }
+    var chev = '<span class="ch">' + icon('chev') + '</span>';
+    var h = '<div class="hh"><div><div class="mut">Carte de résident</div><h1>Bonjour</h1></div><div class="flag"><i></i><i></i><i></i></div></div>' +
+      '<div class="lab2"><span>Votre progression</span><span>' + nm + ' / ' + QS.length + ' maîtrisées</span></div>' +
+      '<div class="panel">' + perTheme.map(function (t) {
+        return '<div class="tr"><div class="t"><span>' + esc(t.name) + '</span><span class="mut">' + t.n + ' / ' + t.total + '</span></div>' +
+          '<div class="tb2" role="progressbar" aria-label="' + esc(t.name) + '" aria-valuemin="0" aria-valuemax="' + t.total + '" aria-valuenow="' + t.n + '"><i style="width:' + Math.round(t.n / t.total * 100) + '%"></i></div></div>';
+      }).join('') + '</div>' +
+      '<div class="stt"><div><b>' + pct + ' %</b>maîtrisé</div><div><b>' + hist.length + '</b>examen' + (hist.length > 1 ? 's' : '') + '</div><div><b>' + (bestH ? bestH.score + ' / ' + bestH.total : '–') + '</b>meilleur</div></div>' +
+      '<button class="mainb" id="exam"><span class="ic">' + icon('timer') + '</span><span class="tt"><b>Examen blanc</b><small>' + EXAM_SIZE + ' questions · ' + EXAM_MINUTES + ' min · ' + PASS_MARK + ' pour réussir</small></span>' + chev + '</button>' +
+      '<div class="lab2"><span>S’entraîner</span></div>' +
+      '<div class="panel">' +
+      row('express', 'bolt', 'Quiz express', EXPRESS_SIZE + ' questions au hasard', chev) +
+      row('sits', 'cards', 'Mises en situation', SITS.length + ' cas concrets', chev) +
+      '<button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? 'À revoir et refaire' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="bd">' + wrong.length + '</span>' : '') + '</button>' +
+      row('browse', 'list', 'Parcourir les questions', seenN + ' / ' + (QS.length + SITS.length) + ' vues', chev) +
+      '</div>';
     if (hist.length) {
-      h += '<h2>Derniers examens</h2><div class="card">' + hist.slice(-3).reverse().map(function (x) {
-        var p = Math.round(x.score / x.total * 100);
-        return '<div class="hrow"><span>' + dateFr(x.d) + ' · ' + fmt(x.secs) + '</span><span class="chip ' + (x.score >= PASS_MARK && x.total === EXAM_SIZE ? 'good' : p >= 60 ? 'mid' : 'low') + '">' + x.score + '/' + x.total + ' · ' + p + '%</span></div>';
+      h += '<div class="lab2"><span>Derniers examens</span></div><div class="panel">' + hist.slice(-3).reverse().map(function (x) {
+        var pass = x.score >= PASS_MARK && x.total === EXAM_SIZE;
+        return '<div class="ex"><span>' + dateFr(x.d) + ' · ' + fmt(x.secs) + '</span><span class="' + (pass ? 'okt' : 'kot') + '">' + (pass ? 'Réussi' : 'Non réussi') + ' · ' + x.score + ' / ' + x.total + '</span></div>';
       }).join('') + '</div><button class="back" id="reset">Effacer ma progression</button>';
     }
-    h += '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste CR). Les mises en situation officielles ne sont pas publiées : celles de l’app sont rédigées pour s’entraîner. Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les fausses réponses des QCM sont générées automatiquement : elles ne sont pas officielles.</p>';
+    h += '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste CR). Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
     html(h, 'home');
     on('#exam', startExam);
     on('#sits', function () { startPractice('Mises en situation', shuffle(SITS)); });
     on('#express', function () { startPractice('Quiz express', shuffle(QS).slice(0, EXPRESS_SIZE)); });
     on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
+    on('#browse', browse);
     on('#reset', function () {
-      if (confirm('Effacer l’historique, les statistiques et la liste des erreurs ?')) {
+      if (confirm('Effacer l’historique, les statistiques, la liste des erreurs et les questions vues ?')) {
         [LS.hist, LS.wrong, LS.stats, LS.viewed].forEach(function (k) { localStorage.removeItem(k); });
         home();
       }
