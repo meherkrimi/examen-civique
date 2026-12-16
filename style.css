@@ -412,5 +412,5 @@ details.it{margin-bottom:10px}
 .wtitle{text-align:center;color:#fff;text-shadow:0 2px 10px rgba(5,8,30,.85)}
 .wtitle h1{margin:0;font-size:30px}.wtitle p{margin:2px 0 0;font-size:15px}
 .wui .lvo.on{border-color:#f6c36b}
-.wui .cta{background:linear-gradient(#ffd68c,#f0ae52);color:#1a1f45;font-weight:700}
+.wui .cta{background:#2d5bd0;color:#fff;font-weight:700}
 @media(max-height:740px){.wui{gap:6px;padding-top:4px}.wtitle h1{font-size:24px}.wtitle p{display:none}.wui .lvs{gap:5px}.wui .lvo{min-height:42px;padding:2px 12px}.wui .lvo .li1{display:none}.wui .lvo .tt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.wui .lvo .tt b{font-size:15px}.wui .lvo .tt small{font-size:12px;white-space:nowrap}.wui .lvo .rd{width:18px;height:18px}.wui .cta{min-height:44px;padding:10px}}

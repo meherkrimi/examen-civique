@@ -306,10 +306,12 @@
       }).join('') + '</div>';
     }
     h += '<div class="panel" style="margin-top:12px"><button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? wrong.length + ' à revoir' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="ch">' + icon('chev') + '</span>' : '') + '</button></div>' +
+      '<div class="panel" style="margin-top:12px"><button class="li" id="towelcome"><span class="ic">' + icon('home') + '</span><span class="tt"><b>Revenir à l’accueil</b><small>Choisir un autre parcours</small></span><span class="ch">' + icon('chev') + '</span></button></div>' +
       '<button class="back" id="reset">Effacer ma progression</button>' +
       '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste ' + LV.tag + ').'+ '  Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
     html(h, 'profile');
     on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
+    on('#towelcome', welcome);
     on('#reset', function () {
       if (confirm('Effacer l’historique, les statistiques, les erreurs et les fiches du parcours « ' + LV.name + ' » ?')) {
         [LS.hist, LS.wrong, LS.stats, LS.viewed, LS.cards].forEach(function (k) { localStorage.removeItem(k); });
