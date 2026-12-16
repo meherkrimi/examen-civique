@@ -9,14 +9,58 @@
   var EXAM_MINUTES = 45;       // durée de l'examen blanc
   var PASS_MARK = 32;          // bonnes réponses minimum (80 %)
   var EXPRESS_SIZE = 10;       // quiz express
-  var LS = { hist: 'ec_hist', wrong: 'ec_wrong', stats: 'ec_stats', seen: 'ec_welcome', viewed: 'ec_viewed', cards: 'ec_cards', days: 'ec_days' };
+  var LS = { seen: 'ec_welcome', days: 'ec_days', level: 'ec_level' };
 
+  // Parcours : chacun a ses questions et sa progression. La carte de résident garde les clés d'origine.
+  var LEVELS = [
+    { id: 'csp', name: 'Carte pluriannuelle', tag: 'CSP', ic: 'user', data: window.DATA_CSP },
+    { id: 'cr', name: 'Carte de résident', tag: 'CR', ic: 'home', data: DATA },
+    { id: 'nat', name: 'Naturalisation', tag: 'NAT', ic: 'target', data: window.DATA_NAT }
+  ].filter(function (l) { return l.data; });
   var THEMES = DATA.themes;
-  var QS = DATA.questions;
   var SITS = window.SITS || [];
-  var BYID = {};
-  QS.forEach(function (q) { BYID[q.id] = q; });
-  SITS.forEach(function (q) { BYID[q.id] = q; });
+  var LV, QS, BYID;
+  function lsKey(name, id) { return 'ec_' + name + (id === 'cr' ? '' : '_' + id); }
+  function levelById(id) { return LEVELS.filter(function (l) { return l.id === id; })[0]; }
+  function setLevel(id) {
+    LV = levelById(id) || levelById('cr');
+    QS = LV.data.questions;
+    BYID = {};
+    QS.concat(SITS).forEach(function (q) { BYID[q.id] = q; });
+    ['hist', 'wrong', 'stats', 'viewed', 'cards'].forEach(function (k) { LS[k] = lsKey(k, LV.id); });
+  }
+  setLevel(load(LS.level, 'cr'));
+  // Change de parcours et remet les filtres des écrans à zéro.
+  function chooseLevel(id) {
+    setLevel(id); save(LS.level, LV.id);
+    FC.f = 'all'; FC.i = 0; ST.kind = 'know'; ST.todo = true; BR.type = 'all'; BR.theme = -1; BR.view = 'all'; BR.term = ''; BR.open = false;
+  }
+  function masteredPct(l) {
+    var st = load(lsKey('stats', l.id), {}), wrong = load(lsKey('wrong', l.id), []), list = l.data.questions;
+    var n = list.filter(function (q) { return st[q.id] && st[q.id].ok > 0 && wrong.indexOf(q.id) < 0; }).length;
+    return Math.round(n / list.length * 100);
+  }
+  function levelOptions(sub) {
+    return LEVELS.map(function (l) {
+      var sel = l === LV;
+      return '<button class="lvo' + (sel ? ' on' : '') + '" data-lv="' + l.id + '" aria-pressed="' + sel + '"><span class="li1">' + icon(l.ic) + '</span><span class="tt"><b>' + l.name + '</b><small>' + sub(l) + '</small></span><span class="rd">' + (sel ? icon('check') : '') + '</span></button>';
+    }).join('');
+  }
+  function closeSheet() { var el = document.getElementById('lvsheet'); if (el) el.parentNode.removeChild(el); }
+  function levelSheet() {
+    var el = document.createElement('div');
+    el.id = 'lvsheet'; el.className = 'lvsheet';
+    el.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-labelledby="lvt"><b id="lvt">Changer de parcours</b>' +
+      levelOptions(function (l) { return masteredPct(l) + ' % maîtrisé · ' + l.data.questions.length + ' questions'; }) +
+      '<p>Chaque progression est gardée.</p><button class="back" data-close>Fermer</button></div>';
+    $app.appendChild(el);
+    el.addEventListener('click', function (e) {
+      if (e.target === el || e.target.closest('[data-close]')) return closeSheet();
+      var b = e.target.closest('[data-lv]');
+      if (b) { chooseLevel(b.getAttribute('data-lv')); home(); }
+    });
+    el.querySelector('.lvo.on').focus();
+  }
   function answersOf(q) { return q.a || [q.o[0]]; }
   var $app = document.getElementById('app');
   var timer = null;
@@ -199,16 +243,20 @@
     html(
       '<div class="welcome"><div>' +
       '<div class="scene">' + paris() + '<div class="scene-fade"></div><div class="flag"><i></i><i></i><i></i></div></div>' +
-      '<div class="wtitle"><h1>Examen civique</h1><p>Préparez l’examen de la carte de résident, à votre rythme.</p></div>' +
-      '<div class="wgrid">' +
-      '<div class="wchip"><span>' + icon('cards') + '</span>' + QS.length + ' questions</div>' +
-      '<div class="wchip"><span>' + icon('timer') + '</span>Examens blancs</div>' +
-      '<div class="wchip"><span>' + icon('redo') + '</span>Suivi des erreurs</div>' +
-      '<div class="wchip"><span>' + icon('wifi') + '</span>Sans internet</div>' +
-      '</div></div>' +
+      '<div class="wtitle"><h1>Examen civique</h1><p>Quel examen préparez-vous ?</p></div>' +
+      '<div class="lvs" id="lvs" role="group" aria-label="Choisir le parcours"></div></div>' +
       '<div class="cta-wrap"><button class="cta" id="go">Commencer</button></div></div>'
     );
-    on('#go', function () { save(LS.seen, 1); home(); });
+    var $lvs = document.getElementById('lvs');
+    function draw() {
+      $lvs.innerHTML = levelOptions(function (l) { return l.tag + ' · ' + l.data.questions.length + ' questions'; });
+    }
+    $lvs.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lv]');
+      if (b) { chooseLevel(b.getAttribute('data-lv')); draw(); }
+    });
+    draw();
+    on('#go', function () { save(LS.seen, 1); save(LS.level, LV.id); home(); });
   }
 
   // ---- Illustrations des thèmes (dessins vectoriels) ---------------------
@@ -275,7 +323,7 @@
     stopTimer(); S = null;
     var ts = themeStats(), nm = ts.reduce(function (a, x) { return a + x.k; }, 0);
     var pct = Math.round(nm / QS.length * 100), sk = streak(), C = 2 * Math.PI * 26;
-    var h = '<div class="brand"><span class="flagi"><i></i><i></i><i></i></span><h1>Examen civique</h1></div><p class="subc">Carte de résident · ' + QS.length + ' questions</p>' +
+    var h = '<div class="brand"><span class="flagi"><i></i><i></i><i></i></span><h1>Examen civique</h1></div><div class="lvbar"><button class="lvbtn" id="lvbtn" aria-haspopup="dialog">' + LV.name + icon('chev') + '</button></div>' +
       '<div class="sum"><div class="progtxt"><b>Prêt à ' + pct + ' %</b><span>' + nm + ' / ' + QS.length + ' questions maîtrisées</span>' +
       '<span class="streak">' + icon('flame') + sk + ' jour' + (sk > 1 ? 's' : '') + '</span></div>' +
       '<svg class="rg" viewBox="0 0 64 64" role="img" aria-label="' + pct + ' pour cent maîtrisé"><circle cx="32" cy="32" r="26" class="bg"/><circle cx="32" cy="32" r="26" class="fg" stroke-dasharray="' + (C * pct / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">' + pct + '%</text></svg></div>' +
@@ -285,6 +333,7 @@
         return '<button class="tcard ' + st + '" data-t="' + x.t + '">' + art(x.t, 52) + '<span class="tt"><b>' + (x.t + 1) + '. ' + esc(SHORT[x.t]) + '</b>' + info + '</span>' + (st === 'done' ? '' : '<span class="ch">' + icon('chev') + '</span>') + '</button>';
       }).join('') + '</div>';
     html(h, 'home');
+    on('#lvbtn', levelSheet);
     on('[data-t]', function (el) { themeScreen(+el.getAttribute('data-t')); });
   }
 
@@ -352,12 +401,12 @@
     }
     h += '<div class="panel" style="margin-top:12px"><button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? wrong.length + ' à revoir' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="ch">' + icon('chev') + '</span>' : '') + '</button></div>' +
       '<button class="back" id="reset">Effacer ma progression</button>' +
-      '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste CR). Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
+      '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste ' + LV.tag + ').'+ '  Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
     html(h, 'profile');
     on('#wrong', function () { startPractice('Mes erreurs', shuffle(wrong).map(function (id) { return BYID[id]; })); });
     on('#reset', function () {
-      if (confirm('Effacer l’historique, les statistiques, les erreurs, les fiches et la série de jours ?')) {
-        [LS.hist, LS.wrong, LS.stats, LS.viewed, LS.cards, LS.days].forEach(function (k) { localStorage.removeItem(k); });
+      if (confirm('Effacer l’historique, les statistiques, les erreurs et les fiches du parcours « ' + LV.name + ' » ?')) {
+        [LS.hist, LS.wrong, LS.stats, LS.viewed, LS.cards].forEach(function (k) { localStorage.removeItem(k); });
         profile();
       }
     });

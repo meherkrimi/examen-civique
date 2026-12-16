@@ -411,3 +411,23 @@ details.it{margin-bottom:10px}
 .fbtns .btn svg{width:20px;height:20px}
 .fnav .back{display:inline-flex;align-items:center;gap:4px}
 .fnav .back svg{width:16px;height:16px}
+
+/* ===== Choix du parcours ===== */
+.lvs{display:flex;flex-direction:column;gap:8px}
+.lvo{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:var(--r);padding:8px 12px;min-height:58px;font:inherit;cursor:pointer}
+.lvo.on{border-color:var(--accent-solid)}
+.lvo .li1{flex:none;width:34px;height:34px;border-radius:var(--r-sm);background:var(--tint);color:var(--accent);display:flex;align-items:center;justify-content:center}
+.lvo .li1 svg{width:20px;height:20px}
+.lvo .tt{flex:1;min-width:0}.lvo .tt b{display:block;font-size:16px}.lvo .tt small{color:var(--mut);font-size:13px}
+.lvo .rd{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--mut);display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.lvo.on .rd{background:var(--accent-solid);border-color:var(--accent-solid);color:#fff}
+.lvo .rd svg{width:13px;height:13px;stroke-width:3.4}
+.welcome .scene{max-height:34vh}
+.lvbar{display:flex;justify-content:center;margin:6px 0 12px}
+.lvbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:24px;padding:0 16px;min-height:44px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.lvbtn svg{width:16px;height:16px;transform:rotate(90deg)}
+.lvsheet{position:fixed;inset:0;z-index:60;background:rgba(10,16,30,.5);display:flex;align-items:flex-end;justify-content:center}
+.lvsheet .box{width:100%;max-width:480px;background:var(--bg);border-radius:20px 20px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 8px);display:flex;flex-direction:column;gap:8px}
+.lvsheet .box>b{font-size:18px}
+.lvsheet p{margin:2px 0 0;text-align:center;color:var(--mut);font-size:13px}
+.lvsheet .back{align-self:center}
