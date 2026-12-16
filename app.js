@@ -390,7 +390,7 @@
     var deck = all.filter(inF);
     var nTodo = all.filter(function (q) { return !cm[q.id]; }).length, nRev = all.filter(function (q) { return cm[q.id] === 'r'; }).length;
     var CH = [['all', 'Toutes · ' + all.length], ['todo', 'À faire · ' + nTodo], ['rev', 'À revoir · ' + nRev], ['m', 'Maîtrisées · ' + all.filter(function (q) { return cm[q.id] === 'm'; }).length]].concat(SHORT.map(function (s, i) { return ['t' + i, s]; }));
-    var h = '<div class="qh"><h1>Fiches' + FLAG + '</h1><span class="mut" id="tot"></span></div>' + fichesSeg('deck') +
+    var h = '<div class="qh"><h1>Questions' + FLAG + '</h1><span class="mut" id="tot"></span></div>' + fichesSeg('deck') +
       '<div class="fchips" role="group" aria-label="Filtrer les fiches">' + CH.map(function (c) {
         return '<button data-f="' + c[0] + '" class="' + (c[0] === FC.f ? 'on' : '') + '" aria-pressed="' + (c[0] === FC.f) + '">' + esc(c[1]) + '</button>';
       }).join('') + '</div>';
@@ -706,7 +706,7 @@
     var TYPES = [['all', 'Tout'], ['know', 'Connaissance'], ['sit', 'Situations']];
     var TYPE_LABEL = { know: 'Connaissance', sit: 'Situations' };
     var ALL = QS.length + SITS.length;
-    html('<div class="qh"><h1>Fiches' + COCARDE + '</h1><span class="vpill"><i></i><span id="tot"></span></span></div>' + fichesSeg('list') +
+    html('<div class="qh"><h1>Questions' + COCARDE + '</h1><span class="vpill"><i></i><span id="tot"></span></span></div>' + fichesSeg('list') +
       '<div class="sbar"><label class="srch">' + icon('search') + '<input type="search" id="s" placeholder="Rechercher une question…" autocomplete="off" aria-label="Rechercher une question" value="' + esc(BR.term) + '"></label>' +
       '<button class="fbtn" id="fbtn" aria-expanded="' + BR.open + '" aria-controls="fpanel">' + icon('filter') + 'Filtres<span class="tg cnt" id="fcnt"></span></button></div>' +
       '<div class="fpanel" id="fpanel"' + (BR.open ? '' : ' hidden') + '><div class="seg" id="types" role="group" aria-label="Type de question"></div><div class="fthemes" id="themes" role="group" aria-label="Thème"></div></div>' +
