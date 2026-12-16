@@ -35,7 +35,9 @@
     chev: '<path d="M9 6l6 6-6 6"/>',
     cards: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h6"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
-    play: '<path d="M7 4l13 8-13 8z"/>'
+    play: '<path d="M7 4l13 8-13 8z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+    filter: '<path d="M4 6h16M7 12h10M10 18h4"/>'
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
 
@@ -403,14 +405,14 @@
   }
 
   // ---- Toutes les questions ----------------------------------------------
-  var BR = { type: 'all', theme: -1, view: 'all', term: '' };   // filtres conservés en revenant de la lecture
+  var BR = { type: 'all', theme: -1, view: 'all', term: '', open: false };   // filtres conservés en revenant de la lecture
   function viewedMap() { return load(LS.viewed, {}); }
   function markViewed(id, v) { var m = viewedMap(); if (v) m[id] = 1; else delete m[id]; save(LS.viewed, m); }
   function answersHtml(q) {
-    return (q.s ? '<p style="margin:8px 0 0"><b>' + esc(q.q) + '</b></p>' : '') + '<ul class="ans">' +
+    return (q.s ? '<p class="qq">' + esc(q.q) + '</p>' : '') + '<ul class="ans">' +
       answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
-      (q.e ? '<p class="sub" style="margin:6px 0 0">À retenir : ' + esc(q.e) + '</p>' : '') +
-      (q.v === 0 ? '<p class="sub" style="margin:6px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '');
+      (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
+      (q.v === 0 ? '<p class="sub" style="margin:8px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '');
   }
 
   // Lecture : affiche la question et les bonnes réponses, une par une.
@@ -419,14 +421,14 @@
     markViewed(q.id, true);
     var h = '<div class="top"><button class="back" id="quit">‹ Retour</button><span class="pill">Lecture</span></div>' +
       '<div class="qbar" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + (i + 1) + '"><i style="width:' + Math.round((i + 1) / n * 100) + '%"></i></div>' +
-      '<div class="qmeta"><span>' + (q.s ? 'Mise en situation' : 'Question') + ' ' + (i + 1) + ' / ' + n + '</span><span>' + (seen ? 'Déjà vue' : 'Nouvelle') + '</span></div>' +
+      '<div class="qmeta"><span>' + (q.s ? 'Mise en situation' : 'Question') + ' ' + (i + 1) + ' / ' + n + '</span><span class="seenflag">' + (seen ? 'Déjà vue' : 'Nouvelle') + '</span></div>' +
       '<div class="theme">' + esc(THEMES[q.t]) + '</div>' +
       (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
       '<div class="q">' + esc(q.q) + '</div>' +
       '<div class="fb ok" role="status"><b class="fbt">' + icon('check') + 'Réponse' + (answersOf(q).length > 1 ? 's acceptables' : ' attendue') + '</b>' +
-      '<ul class="ans">' + answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
-      (q.e ? '<div style="margin-top:6px;color:var(--ink)">À retenir : ' + esc(q.e) + '</div>' : '') +
-      (q.v === 0 ? '<div style="margin-top:6px;color:var(--mut);font-size:14px">Remarque : point non détaillé dans les fiches officielles.</div>' : '') + '</div>' +
+      '<ul class="ans big">' + answersOf(q).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>' +
+      (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
+      (q.v === 0 ? '<p class="sub" style="margin:10px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '') +
       '<div class="dock"><div class="in">' + (i > 0 ? '<button class="btn ghost" id="prev">Précédente</button>' : '') +
       '<button class="btn primary" id="next">' + (last ? 'Terminer' : 'Suivant') + '</button></div></div>';
     html(h, null, true);
@@ -438,13 +440,19 @@
   function browse() {
     var VIEWS = [['all', 'Toutes'], ['new', 'Non vues'], ['seen', 'Vues']];
     var TYPES = [['all', 'Tout'], ['know', 'Connaissance'], ['sit', 'Situations']];
-    html('<h1>Questions</h1><p class="sub">' + QS.length + ' questions officielles et ' + SITS.length + ' mises en situation.</p>' +
-      '<input type="search" id="s" placeholder="Rechercher un mot…" autocomplete="off" value="' + esc(BR.term) + '">' +
-      '<div class="seg" id="types" role="group" aria-label="Type de question"></div>' +
-      '<div class="seg" id="views" role="group" aria-label="État de la question"></div>' +
-      '<div class="chips" id="themes"></div><button class="btn primary" id="play"></button><div id="list"></div>', 'browse');
+    var TYPE_LABEL = { know: 'Connaissance', sit: 'Situations' };
+    var ALL = QS.length + SITS.length;
+    html('<div class="qh"><h1>Questions</h1><span class="mut" id="tot"></span></div>' +
+      '<div class="pbar"><i id="totbar"></i></div>' +
+      '<div class="sbar"><label class="srch">' + icon('search') + '<input type="search" id="s" placeholder="Rechercher" autocomplete="off" aria-label="Rechercher une question" value="' + esc(BR.term) + '"></label>' +
+      '<button class="fbtn" id="fbtn" aria-expanded="' + BR.open + '" aria-controls="fpanel">' + icon('filter') + 'Filtres<span class="tg cnt" id="fcnt"></span></button></div>' +
+      '<div class="fpanel" id="fpanel"' + (BR.open ? '' : ' hidden') + '><div class="seg" id="types" role="group" aria-label="Type de question"></div><div class="fthemes" id="themes" role="group" aria-label="Thème"></div></div>' +
+      '<div class="tabs2" id="views" role="group" aria-label="État de la question"></div>' +
+      '<div class="tags2" id="tags"></div>' +
+      '<div class="lrow"><span class="mut" id="count"></span><button class="play" id="play"></button></div><div id="list"></div>', 'browse');
     var $s = document.getElementById('s'), $l = document.getElementById('list'), $p = document.getElementById('play');
     var $ty = document.getElementById('types'), $vw = document.getElementById('views'), $th = document.getElementById('themes');
+    var $tags = document.getElementById('tags'), $fp = document.getElementById('fpanel'), $fb = document.getElementById('fbtn');
     var rows = [];
     function norm(x) { return x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
     function pool() { return BR.type === 'know' ? QS : BR.type === 'sit' ? SITS : QS.concat(SITS); }
@@ -455,38 +463,82 @@
         return !term || norm((q.s || '') + ' ' + q.q + ' ' + answersOf(q).join(' ')).indexOf(term) >= 0;
       });
     }
-    function draw() {
+    // Compteurs : progression globale et onglets (sans redessiner la liste)
+    function counts() {
       var vm = viewedMap(), base = baseRows();
       var nSeen = base.filter(function (q) { return vm[q.id]; }).length;
-      VIEWS[0][1] = 'Toutes (' + base.length + ')'; VIEWS[1][1] = 'Non vues (' + (base.length - nSeen) + ')'; VIEWS[2][1] = 'Vues (' + nSeen + ')';
-      chips($vw, VIEWS, function (v) { return v === BR.view; }, function (v) { BR.view = v; });
-      rows = base.filter(function (q) { return BR.view === 'all' || (BR.view === 'seen') === !!vm[q.id]; });
-      $p.disabled = !rows.length;
-      $p.innerHTML = icon('play') + ' Lecture' + (rows.length ? ' · ' + rows.length + ' question' + (rows.length > 1 ? 's' : '') : '');
-      $l.innerHTML = '<p class="sub">' + rows.length + ' résultat' + (rows.length > 1 ? 's' : '') + '</p>' + rows.map(function (q, k) {
-        return '<details class="card" data-id="' + q.id + '"><summary>' + (q.s ? '<span class="chip">Situation</span> ' : '') +
-          '<span class="chip ' + (vm[q.id] ? 'good' : 'mid') + '" data-st>' + (vm[q.id] ? 'Vue' : 'Non vue') + '</span> ' + esc(q.s || q.q) + '</summary>' + answersHtml(q) + '</details>';
+      var all = Object.keys(vm).filter(function (id) { return BYID[id]; }).length;
+      document.getElementById('tot').textContent = all + ' / ' + ALL + ' vues';
+      document.getElementById('totbar').style.width = Math.round(all / ALL * 100) + '%';
+      var lab = ['Toutes · ' + base.length, 'Non vues · ' + (base.length - nSeen), 'Vues · ' + nSeen];
+      $vw.innerHTML = VIEWS.map(function (v, k) {
+        return '<button data-v="' + v[0] + '" class="' + (v[0] === BR.view ? 'on' : '') + '" aria-pressed="' + (v[0] === BR.view) + '">' + lab[k] + '</button>';
       }).join('');
+      Array.prototype.forEach.call($vw.querySelectorAll('button'), function (b) {
+        b.addEventListener('click', function () { BR.view = b.getAttribute('data-v'); drawAll(); });
+      });
+      return base;
+    }
+    function draw() {
+      var vm = viewedMap(), base = counts();
+      rows = base.filter(function (q) { return BR.view === 'all' || (BR.view === 'seen') === !!vm[q.id]; });
+      rows = rows.map(function (q, k) { return [q, k]; }).sort(function (a, b) { return a[0].t - b[0].t || a[1] - b[1]; }).map(function (x) { return x[0]; });
+      $p.disabled = !rows.length;
+      $p.innerHTML = icon('play') + 'Lecture';
+      document.getElementById('count').textContent = rows.length + ' question' + (rows.length > 1 ? 's' : '');
+      if (!rows.length) {
+        $l.innerHTML = '<p class="empty">Aucune question ne correspond à ces filtres.</p>';
+        return;
+      }
+      var out = '', cur = -1;
+      rows.forEach(function (q, k) {
+        if (q.t !== cur) {
+          if (cur >= 0) out += '</section>';
+          cur = q.t;
+          var grp = rows.filter(function (x) { return x.t === cur; });
+          var gs = grp.filter(function (x) { return vm[x.id]; }).length;
+          out += '<section data-g="' + cur + '"><div class="gh"><span>' + esc(THEMES[cur]) + '</span><span class="gc">' + gs + ' / ' + grp.length + '</span></div>';
+        }
+        out += '<details class="it" data-id="' + q.id + '" data-t="' + q.t + '"><summary><span class="mk' + (vm[q.id] ? ' v' : '') + '" aria-hidden="true"></span><span class="tx"><b>' +
+          esc(q.s || q.q) + '</b><small>' + (q.s ? 'Situation' : 'Connaissance') + ' · <span data-st>' + (vm[q.id] ? 'Vue' : 'Non vue') + '</span></small></span></summary>' + answersHtml(q) + '</details>';
+      });
+      $l.innerHTML = out + '</section>';
       Array.prototype.forEach.call($l.querySelectorAll('details'), function (d) {
         d.addEventListener('toggle', function () {
           if (!d.open) return;
           markViewed(d.getAttribute('data-id'), true);   // ouvrir une carte la marque comme vue (sans redessiner la liste)
-          var st = d.querySelector('[data-st]'); st.className = 'chip good'; st.textContent = 'Vue';
+          d.querySelector('.mk').className = 'mk v'; d.querySelector('[data-st]').textContent = 'Vue';
+          var sec = d.parentNode, all = sec.querySelectorAll('details');
+          sec.querySelector('.gc').textContent = sec.querySelectorAll('.mk.v').length + ' / ' + all.length;
+          counts();
         });
       });
     }
-    function chips($box, items, isOn, pickFn) {
-      $box.innerHTML = items.map(function (it) { return '<button data-v="' + it[0] + '" class="' + (isOn(it[0]) ? 'on' : '') + '">' + esc(it[1]) + '</button>'; }).join('');
+    function tagsDraw() {
+      var t = '';
+      if (BR.type !== 'all') t += '<button class="tg" data-clear="type" aria-label="Retirer le filtre ' + TYPE_LABEL[BR.type] + '">' + TYPE_LABEL[BR.type] + icon('x') + '</button>';
+      if (BR.theme >= 0) t += '<button class="tg" data-clear="theme" aria-label="Retirer le filtre ' + esc(THEMES[BR.theme]) + '">' + esc(THEMES[BR.theme]) + icon('x') + '</button>';
+      $tags.innerHTML = t; $tags.hidden = !t;
+      var nf = (BR.type !== 'all' ? 1 : 0) + (BR.theme >= 0 ? 1 : 0);
+      document.getElementById('fcnt').textContent = nf; document.getElementById('fcnt').hidden = !nf;
+      Array.prototype.forEach.call($tags.querySelectorAll('button'), function (b) {
+        b.addEventListener('click', function () { if (b.getAttribute('data-clear') === 'type') BR.type = 'all'; else BR.theme = -1; drawAll(); });
+      });
+    }
+    function btns($box, items, isOn, pickFn) {
+      $box.innerHTML = items.map(function (it) { return '<button data-v="' + it[0] + '" class="' + (isOn(it[0]) ? 'on' : '') + '" aria-pressed="' + isOn(it[0]) + '">' + esc(it[1]) + '</button>'; }).join('');
       Array.prototype.forEach.call($box.querySelectorAll('button'), function (b) {
         b.addEventListener('click', function () { pickFn(b.getAttribute('data-v')); drawAll(); });
       });
     }
     function drawAll() {
-      chips($ty, TYPES, function (v) { return v === BR.type; }, function (v) { BR.type = v; });
-      chips($th, [['-1', 'Tous les thèmes']].concat(THEMES.map(function (t, i) { return [String(i), t]; })), function (v) { return +v === BR.theme; }, function (v) { BR.theme = +v; });
+      btns($ty, TYPES, function (v) { return v === BR.type; }, function (v) { BR.type = v; });
+      btns($th, [['-1', 'Tous les thèmes']].concat(THEMES.map(function (t, i) { return [String(i), t]; })), function (v) { return +v === BR.theme; }, function (v) { BR.theme = +v; });
+      tagsDraw();
       draw();
     }
     $s.addEventListener('input', function () { BR.term = $s.value; draw(); });
+    $fb.addEventListener('click', function () { BR.open = !BR.open; $fp.hidden = !BR.open; $fb.setAttribute('aria-expanded', BR.open); });
     on('#play', function () { if (rows.length) reader(rows.slice(), 0); });
     drawAll();
   }
