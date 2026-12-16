@@ -275,25 +275,55 @@
 
   var FLAG = '<svg class="hmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v19" stroke="#8a94ab" stroke-width="1.6" fill="none"/><path d="M4 4l6 1.500v10l-6-1.500z" fill="#1f3d73"/><path d="M10 5.500l5-.8v10l-5 .8z" fill="#fff" stroke="#c8d1e2" stroke-width=".5"/><path d="M15 4.700l6 1v10l-6-1z" fill="#d93a3a"/></svg>';
   var COCARDE = '<svg class="hmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13l-4 8 5-1 2 3 3-8z" fill="#1f3d73"/><path d="M17 13l4 8-5-1-2 3-3-8z" fill="#d93a3a"/><circle cx="12" cy="10" r="8.500" fill="#c9d2e4"/><circle cx="12" cy="10" r="6" fill="#fff"/><path d="M10 14c0-2-2-2-2-5a4 4 0 018-.5l1 2.500-1.500.5v2l-2 .3v1z" fill="#9aa8c4"/></svg>';
-  // Bandeau d'une fiche : Marianne, monuments de Paris et l'emblème du thème.
+  // Bandeau d'une fiche : Marianne, monuments de Paris et le drapeau (ou l'emblème du thème).
   function banner(t) {
-    var a = ART[t % ART.length];
-    function tree(x, y, r, c) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + c + '"/><path d="M' + x + ' ' + y + 'V84" stroke="#8a6a4a" stroke-width="1"/>'; }
-    return '<div class="banner" style="background:' + a.bg + '"><svg viewBox="0 0 272 84" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
-      // Marianne de profil
-      '<path d="M24 84c4-14 14-16 16-25-6-2-9-8-9-14-6-3-9 2-17 1 6-6 6-16 16-22 12-8 29-5 34 7 2 5 2 9 5 14l4 7-5 2 1 4-2 2 1 3c0 4-4 6-10 5 0 7 6 9 10 16z" fill="#fff" opacity=".85"/>' +
+    function tree(x, y, rx, ry, c, c2) {
+      return '<path d="M' + x + ' ' + (y + ry - 3) + 'V100M' + x + ' ' + (y + ry + 3) + 'l-4-5M' + x + ' ' + (y + ry + 1) + 'l4-5" stroke="#9a7b66" stroke-width="1.1" fill="none"/>' +
+        '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="' + c + '"/>' +
+        '<path d="M' + x + ' ' + (y - ry) + 'a' + rx + ' ' + ry + ' 0 010 ' + (2 * ry) + 'z" fill="' + c2 + '" opacity=".55"/>';
+    }
+    var flag = '<g transform="translate(140 24)">' +
+      '<path d="M0 6C10 0 18 2 24 5V51C18 48 10 46 0 52z" fill="#1f3f8f"/>' +
+      '<path d="M24 5C32 9 40 9 48 6V52C40 55 32 55 24 51z" fill="#fff"/>' +
+      '<path d="M48 6C56 3 64 0 72 3V47C64 45 56 49 48 52z" fill="#e1343f"/>' +
+      '<path d="M0 6C10 0 18 2 24 5C32 9 40 9 48 6C56 3 64 0 72 3V47C64 45 56 49 48 52C40 55 32 55 24 51C18 48 10 46 0 52z" fill="url(#bnW)"/></g>';
+    var mid = t === 0 ? flag : '<circle cx="176" cy="50" r="33" fill="#fff" opacity=".92"/><svg x="148" y="22" width="56" height="56" viewBox="0 0 34 34">' + ART[t % ART.length].svg + '</svg>';
+    return '<div class="banner"><svg viewBox="0 0 360 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>' +
+      '<linearGradient id="bnS" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#cfe0f4"/><stop offset=".5" stop-color="#e9f1fb"/><stop offset="1" stop-color="#fdf0d8"/></linearGradient>' +
+      '<linearGradient id="bnW" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".14"/><stop offset=".25" stop-color="#fff" stop-opacity=".18"/><stop offset=".55" stop-color="#000" stop-opacity=".1"/><stop offset=".8" stop-color="#fff" stop-opacity=".14"/><stop offset="1" stop-color="#000" stop-opacity=".08"/></linearGradient>' +
+      '</defs><rect width="360" height="100" fill="url(#bnS)"/>' +
+      // Marianne de profil : bonnet phrygien, cocarde et chevelure au vent
+      '<g fill="#fff"><path opacity=".55" d="M0 62c14-4 24-12 30-24-2 14-8 24-20 32 14-2 24-8 32-18-4 16-14 28-34 34l-8 2z"/>' +
+      '<path opacity=".55" d="M0 82c22 0 38-8 48-22-2 18-14 32-34 40H0z"/>' +
+      '<path opacity=".95" d="M38 30c2-16 18-26 36-22 10 2 17 9 19 18-5-4-9-5-13-4 4 5 6 11 6 17l7 11c1 2 0 3-3 3 1 2 1 3-1 4 2 2 1 4-1 5 1 6-3 10-12 9l-2 9c5 7 14 10 22 20H30c10-8 20-12 24-24-10-6-16-14-16-26-7 2-14 8-24 8 10-7 18-17 24-28z"/></g>' +
+      '<path d="M38 31c-1-15 11-25 27-24 9 0 17 4 14 8-2 3-6 0-9 1 6 3 9 7 10 10-14-4-30-2-42 5z" fill="#c2d7f0"/>' +
+      '<path d="M38 32c10-8 26-10 42-6M50 40c-4 12-12 22-26 28M56 46c-1 12-8 24-20 32M62 58c0 10-4 20-14 28" stroke="#b9d0ec" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="62" cy="26" r="4.5" fill="#dbe7f7"/><circle cx="62" cy="26" r="2" fill="#b9d0ec"/>' +
+      '<path d="M79 37q4-2 7 0" stroke="#9fbbe0" stroke-width="1.3" fill="none" stroke-linecap="round"/>' +
       // nuages
-      '<g fill="#fff" opacity=".8"><ellipse cx="208" cy="18" rx="18" ry="5"/><ellipse cx="220" cy="14" rx="10" ry="6"/><ellipse cx="98" cy="24" rx="14" ry="4"/></g>' +
-      // Monuments (groupe de droite)
-      '<g transform="translate(-40 0)">' +
+      '<g fill="#fff" opacity=".85"><path d="M108 24a7 7 0 0112-4 9 9 0 0116 2 6 6 0 016 6h-38a5 5 0 014-4z"/><path d="M236 20a6 6 0 0111-3 8 8 0 0114 3 5 5 0 015 5h-33a5 5 0 013-5z"/></g>' +
+      // toits de Paris au loin
+      '<path d="M118 100V84h10v-6h12v10h9V80l8-5 8 5v8h10v-7h14v10h12V76h14v9h9v-7h13v22zM322 100V74h12v-8h10v12h16v22z" fill="#d9cdb8" opacity=".55"/>' +
       // Arc de Triomphe
-      '<path d="M200 84V48h40v36h-12V68a8 8 0 00-16 0v16z" fill="#d9bd93"/><path d="M197 44h46v6h-46zM202 39h36v5h-36z" fill="#c9a97a"/>' +
-      // Tour Eiffel
-      '<path d="M266 12l3 24 6 22 11 26h-8c-3-12-13-12-16 0h-8l11-26 6-22z" fill="#5a6f9e"/><path d="M260 58h18M263 40h12" stroke="#5a6f9e" stroke-width="2.500"/>' +
-      // petit drapeau
-      '<path d="M286 40v30" stroke="#8a94ab"/><path d="M286 40h7v11h-7z" fill="#1f3d73"/><path d="M293 40h7v11h-7z" fill="#fff"/><path d="M300 40h7v11h-7z" fill="#d93a3a"/>' +
-      tree(188, 70, 8, '#e0b354') + tree(248, 74, 7, '#7d93c4') + tree(297, 70, 10, '#e07a6a') + tree(309, 76, 7, '#e0b354') + '</g>' +
-      '<svg x="90" y="14" width="56" height="56" viewBox="0 0 34 34">' + a.svg + '</svg></svg></div>';
+      '<g><path d="M222 100V56h52v44h-15V77a11 11 0 00-22 0v23z" fill="#e3c59a"/>' +
+      '<path d="M219 52h58v5h-58zM222 42h52v10h-52zM220 39h56v3h-56z" fill="#d3b083"/>' +
+      '<path d="M262 57h12v43h-12z" fill="#c9a577" opacity=".45"/>' +
+      '<path d="M226 62h8v16h-8zM262 62h8v16h-8z" fill="#c9a577"/>' +
+      '<path d="M226 47h4M234 47h4M242 47h4M250 47h4M258 47h4M266 47h4" stroke="#f3e2c2" stroke-width="3"/>' +
+      '<path d="M237 100V77a11 11 0 0122 0v23" stroke="#c9a577" stroke-width="1.6" fill="none"/></g>' +
+      // Tour Eiffel en treillis
+      '<g stroke="#56709f" fill="none"><path d="M298 4v12" stroke-width="1.2"/>' +
+      '<path d="M296 16c-1 22-5 38-8 48-3 12-9 25-16 36M300 16c1 22 5 38 8 48 3 12 9 25 16 36" stroke-width="2.6"/>' +
+      '<path d="M295 30l7 10M301 30l-7 10M293 40l11 14M303 40l-11 14M289 67l17 12M307 67l-17 12M290 62l8-8 8 8" stroke-width=".9"/>' +
+      '<path d="M282 100c2-13 9-19 16-19s14 6 16 19" stroke-width="2"/></g>' +
+      '<g fill="#56709f"><path d="M293 27h10v3h-10z"/><path d="M289 54h18v4h-18z"/><path d="M283 74h30v5h-30z"/></g>' +
+      // petit drapeau au vent
+      '<path d="M320 26v50" stroke="#7d879c" stroke-width="1.3"/><circle cx="320" cy="25" r="1.6" fill="#7d879c"/>' +
+      '<path d="M320 28c4-3 7-1 9 0v16c-2-1-5-3-9 0z" fill="#1f3f8f"/><path d="M329 28c3 1 6 2 9 1v16c-3 1-6 0-9-1z" fill="#fff"/><path d="M338 29c3-1 6-3 10-1v16c-4-2-7 0-10 1z" fill="#e1343f"/>' +
+      tree(214, 80, 8, 11, '#f0bd55', '#d99a32') + tree(227, 89, 6, 8, '#8aa2cf', '#6a84b6') + tree(271, 87, 6, 9, '#8aa2cf', '#6a84b6') +
+      tree(332, 76, 12, 16, '#ee8f7c', '#d9705f') + tree(350, 86, 8, 11, '#f0bd55', '#d99a32') + tree(317, 90, 6, 7, '#f0bd55', '#d99a32') +
+      '<path d="M140 100q60-7 110-4t110-3v7z" fill="#fff" opacity=".7"/>' +
+      mid + '</svg></div>';
   }
 
   // ---- Série de jours -----------------------------------------------------
