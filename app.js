@@ -43,6 +43,8 @@
     flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
     volume: '<path d="M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 010 8"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+    okc: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+    tag: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
     shuffle: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
@@ -223,6 +225,29 @@
     return '<span class="ill" style="background:' + a.bg + ';width:' + size + 'px;height:' + size + 'px"><svg viewBox="0 0 34 34" aria-hidden="true">' + a.svg + '</svg></span>';
   }
 
+  var FLAG = '<svg class="hmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v19" stroke="#8a94ab" stroke-width="1.6" fill="none"/><path d="M4 4l6 1.500v10l-6-1.500z" fill="#1f3d73"/><path d="M10 5.500l5-.8v10l-5 .8z" fill="#fff" stroke="#c8d1e2" stroke-width=".5"/><path d="M15 4.700l6 1v10l-6-1z" fill="#d93a3a"/></svg>';
+  var COCARDE = '<svg class="hmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13l-4 8 5-1 2 3 3-8z" fill="#1f3d73"/><path d="M17 13l4 8-5-1-2 3-3-8z" fill="#d93a3a"/><circle cx="12" cy="10" r="8.500" fill="#c9d2e4"/><circle cx="12" cy="10" r="6" fill="#fff"/><path d="M10 14c0-2-2-2-2-5a4 4 0 018-.5l1 2.500-1.500.5v2l-2 .3v1z" fill="#9aa8c4"/></svg>';
+  // Bandeau d'une fiche : Marianne, monuments de Paris et l'emblème du thème.
+  function banner(t) {
+    var a = ART[t % ART.length];
+    function tree(x, y, r, c) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + c + '"/><path d="M' + x + ' ' + y + 'V84" stroke="#8a6a4a" stroke-width="1"/>'; }
+    return '<div class="banner" style="background:' + a.bg + '"><svg viewBox="0 0 272 84" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      // Marianne de profil
+      '<path d="M24 84c4-14 14-16 16-25-6-2-9-8-9-14-6-3-9 2-17 1 6-6 6-16 16-22 12-8 29-5 34 7 2 5 2 9 5 14l4 7-5 2 1 4-2 2 1 3c0 4-4 6-10 5 0 7 6 9 10 16z" fill="#fff" opacity=".85"/>' +
+      // nuages
+      '<g fill="#fff" opacity=".8"><ellipse cx="208" cy="18" rx="18" ry="5"/><ellipse cx="220" cy="14" rx="10" ry="6"/><ellipse cx="98" cy="24" rx="14" ry="4"/></g>' +
+      // Monuments (groupe de droite)
+      '<g transform="translate(-40 0)">' +
+      // Arc de Triomphe
+      '<path d="M200 84V48h40v36h-12V68a8 8 0 00-16 0v16z" fill="#d9bd93"/><path d="M197 44h46v6h-46zM202 39h36v5h-36z" fill="#c9a97a"/>' +
+      // Tour Eiffel
+      '<path d="M266 12l3 24 6 22 11 26h-8c-3-12-13-12-16 0h-8l11-26 6-22z" fill="#5a6f9e"/><path d="M260 58h18M263 40h12" stroke="#5a6f9e" stroke-width="2.500"/>' +
+      // petit drapeau
+      '<path d="M286 40v30" stroke="#8a94ab"/><path d="M286 40h7v11h-7z" fill="#1f3d73"/><path d="M293 40h7v11h-7z" fill="#fff"/><path d="M300 40h7v11h-7z" fill="#d93a3a"/>' +
+      tree(188, 70, 8, '#e0b354') + tree(248, 74, 7, '#7d93c4') + tree(297, 70, 10, '#e07a6a') + tree(309, 76, 7, '#e0b354') + '</g>' +
+      '<svg x="90" y="14" width="56" height="56" viewBox="0 0 34 34">' + a.svg + '</svg></svg></div>';
+  }
+
   // ---- Série de jours -----------------------------------------------------
   function dayKey(d) { d = d || new Date(); var m = d.getMonth() + 1, j = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (j < 10 ? '0' : '') + j; }
   function touchDay() { var a = load(LS.days, []), k = dayKey(); if (a.indexOf(k) < 0) { a.push(k); save(LS.days, a.slice(-400)); } }
@@ -347,7 +372,7 @@
   }
   function stopSpeak() { if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (e) {} } }
   function fichesSeg(active) {
-    return '<div class="seg top" role="group" aria-label="Affichage"><button data-sv="deck" class="' + (active === 'deck' ? 'on' : '') + '" aria-pressed="' + (active === 'deck') + '">Fiches</button><button data-sv="list" class="' + (active === 'list' ? 'on' : '') + '" aria-pressed="' + (active === 'list') + '">Liste</button></div>';
+    return '<div class="seg top views" role="group" aria-label="Affichage"><button data-sv="deck" class="' + (active === 'deck' ? 'on' : '') + '" aria-pressed="' + (active === 'deck') + '">Fiches</button><button data-sv="list" class="' + (active === 'list' ? 'on' : '') + '" aria-pressed="' + (active === 'list') + '">Liste</button></div>';
   }
   function fiches(preTheme) {
     stopTimer(); S = null;
@@ -359,12 +384,13 @@
       if (f === 'all') return true;
       if (f === 'todo') return !cm[q.id];
       if (f === 'rev') return cm[q.id] === 'r';
+      if (f === 'm') return cm[q.id] === 'm';
       return q.t === +f.slice(1);
     }
     var deck = all.filter(inF);
     var nTodo = all.filter(function (q) { return !cm[q.id]; }).length, nRev = all.filter(function (q) { return cm[q.id] === 'r'; }).length;
-    var CH = [['all', 'Toutes · ' + all.length], ['todo', 'À faire · ' + nTodo], ['rev', 'À revoir · ' + nRev]].concat(SHORT.map(function (s, i) { return ['t' + i, s]; }));
-    var h = '<h1>Fiches</h1>' + fichesSeg('deck') +
+    var CH = [['all', 'Toutes · ' + all.length], ['todo', 'À faire · ' + nTodo], ['rev', 'À revoir · ' + nRev], ['m', 'Maîtrisées · ' + all.filter(function (q) { return cm[q.id] === 'm'; }).length]].concat(SHORT.map(function (s, i) { return ['t' + i, s]; }));
+    var h = '<div class="qh"><h1>Fiches' + FLAG + '</h1><span class="mut" id="tot"></span></div>' + fichesSeg('deck') +
       '<div class="fchips" role="group" aria-label="Filtrer les fiches">' + CH.map(function (c) {
         return '<button data-f="' + c[0] + '" class="' + (c[0] === FC.f ? 'on' : '') + '" aria-pressed="' + (c[0] === FC.f) + '">' + esc(c[1]) + '</button>';
       }).join('') + '</div>';
@@ -374,17 +400,17 @@
     } else if (!q) {
       h += '<div class="fiche center"><b class="ftitle">Paquet terminé</b><p class="sub">Vous avez parcouru ' + deck.length + ' fiche' + (deck.length > 1 ? 's' : '') + '.</p><button class="btn primary" id="again">Recommencer</button></div>';
     } else {
-      var A = answersOf(q), a = ART[q.t % ART.length], state = cm[q.id];
-      h += '<div class="fiche"><div class="banner" style="background:' + a.bg + '"><svg viewBox="0 0 34 34" aria-hidden="true">' + a.svg + '</svg></div>' +
-        '<div class="fmeta"><span>' + esc(SHORT[q.t]) + ' · Fiche ' + (FC.i + 1) + ' / ' + deck.length + '</span>' + (state ? '<span class="' + (state === 'm' ? 'okt' : 'kot') + '">' + (state === 'm' ? 'Maîtrisé' : 'À revoir') + '</span>' : '') + '</div>' +
+      var A = answersOf(q), state = cm[q.id];
+      h += '<div class="fiche">' + banner(q.t) +
+        '<div class="fmeta"><span class="chip th">' + icon('tag') + esc(SHORT[q.t]) + '</span><span>· Fiche ' + (FC.i + 1) + ' / ' + deck.length + '</span><span class="fprog" aria-hidden="true"><i style="width:' + Math.max(2, Math.round((FC.i + 1) / deck.length * 100)) + '%"></i></span>' + (state ? '<span class="' + (state === 'm' ? 'okt' : 'kot') + '">' + (state === 'm' ? 'Maîtrisé' : 'À revoir') + '</span>' : '') + '</div>' +
         (q.s ? '<div class="sit">' + esc(q.s) + '</div>' : '') +
         '<b class="ftitle">' + esc(q.q) + '</b>' +
         (A.length > 1 ? '<ul class="ans">' + A.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="fans">' + esc(A[0]) + '</p>') +
         (q.e ? '<div class="retain"><b>À retenir</b>' + esc(q.e) + '</div>' : '') +
         (q.v === 0 ? '<p class="sub" style="margin:8px 0 0">Remarque : point non détaillé dans les fiches officielles.</p>' : '') +
         ('speechSynthesis' in window ? '<button class="listen" id="listen">' + icon('volume') + '<span>Écouter</span></button>' : '') +
-        '<div class="fbtns"><button class="btn bko" id="rev">À revoir</button><button class="btn bok" id="ok">Maîtrisé</button></div>' +
-        '<div class="fnav"><button class="back" id="fprev"' + (FC.i ? '' : ' disabled') + '>‹ Précédente</button><button class="back" id="fnext">Suivante ›</button></div></div>';
+        '<div class="fbtns"><button class="btn bko" id="rev">' + icon('redo') + 'À revoir</button><button class="btn bok" id="ok">' + icon('okc') + 'Maîtrisé</button></div>' +
+        '<div class="fnav"><button class="back" id="fprev"' + (FC.i ? '' : ' disabled') + '>' + icon('chev').replace('<svg class="i"', '<svg class="i flip"') + 'Précédente</button><button class="back" id="fnext">Suivante' + icon('chev') + '</button></div></div>';
     }
     html(h, 'cards');
     var onChip = document.querySelector('.fchips .on'); if (onChip) { var fc = onChip.parentNode; fc.scrollLeft = onChip.offsetLeft - 12; }
@@ -393,8 +419,11 @@
     on('#again', function () { FC.i = 0; fiches(); });
     on('#fprev', function () { if (FC.i > 0) { FC.i--; fiches(); } });
     on('#fnext', function () { FC.i++; fiches(); });
+    var vuesTot = function () { document.getElementById('tot').textContent = Object.keys(viewedMap()).filter(function (id) { return BYID[id]; }).length + ' / ' + all.length + ' vues'; };
+    vuesTot();
     if (q) {
       markViewed(q.id, true);
+      vuesTot();
       on('#listen', function (el) {
         if ('speechSynthesis' in window && speechSynthesis.speaking) { stopSpeak(); el.querySelector('span').textContent = 'Écouter'; return; }
         speak((q.s ? q.s + ' ' : '') + q.q + ' Réponse : ' + answersOf(q).join(' ; ou ') + '.' + (q.e ? ' À retenir : ' + q.e : ''));
@@ -402,7 +431,7 @@
       });
       var mark = function (v) {
         var mm = load(LS.cards, {}); mm[q.id] = v; save(LS.cards, mm); touchDay();
-        var leaves = FC.f === 'todo' || (FC.f === 'rev' && v === 'm');   // la fiche sort du paquet : on reste à la même place
+        var leaves = FC.f === 'todo' || (FC.f === 'rev' && v === 'm') || (FC.f === 'm' && v === 'r');   // la fiche sort du paquet : on reste à la même place
         if (!leaves) FC.i++;
         fiches();
       };
@@ -677,9 +706,8 @@
     var TYPES = [['all', 'Tout'], ['know', 'Connaissance'], ['sit', 'Situations']];
     var TYPE_LABEL = { know: 'Connaissance', sit: 'Situations' };
     var ALL = QS.length + SITS.length;
-    html('<div class="qh"><h1>Fiches</h1><span class="mut" id="tot"></span></div>' +
-      '<div class="pbar"><i id="totbar"></i></div>' + fichesSeg('list') +
-      '<div class="sbar"><label class="srch">' + icon('search') + '<input type="search" id="s" placeholder="Rechercher" autocomplete="off" aria-label="Rechercher une question" value="' + esc(BR.term) + '"></label>' +
+    html('<div class="qh"><h1>Fiches' + COCARDE + '</h1><span class="vpill"><i></i><span id="tot"></span></span></div>' + fichesSeg('list') +
+      '<div class="sbar"><label class="srch">' + icon('search') + '<input type="search" id="s" placeholder="Rechercher une question…" autocomplete="off" aria-label="Rechercher une question" value="' + esc(BR.term) + '"></label>' +
       '<button class="fbtn" id="fbtn" aria-expanded="' + BR.open + '" aria-controls="fpanel">' + icon('filter') + 'Filtres<span class="tg cnt" id="fcnt"></span></button></div>' +
       '<div class="fpanel" id="fpanel"' + (BR.open ? '' : ' hidden') + '><div class="seg" id="types" role="group" aria-label="Type de question"></div><div class="fthemes" id="themes" role="group" aria-label="Thème"></div></div>' +
       '<div class="tabs2" id="views" role="group" aria-label="État de la question"></div>' +
@@ -690,6 +718,7 @@
     var $ty = document.getElementById('types'), $vw = document.getElementById('views'), $th = document.getElementById('themes');
     var $tags = document.getElementById('tags'), $fp = document.getElementById('fpanel'), $fb = document.getElementById('fbtn');
     var rows = [];
+    function seenChip(v) { return '<span class="chip ' + (v ? 'vu' : 'nv') + '" data-st>' + (v ? icon('okc') + 'Vue' : 'Non vue') + '</span>'; }
     function norm(x) { return x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
     function pool() { return BR.type === 'know' ? QS : BR.type === 'sit' ? SITS : QS.concat(SITS); }
     function baseRows() {
@@ -705,7 +734,6 @@
       var nSeen = base.filter(function (q) { return vm[q.id]; }).length;
       var all = Object.keys(vm).filter(function (id) { return BYID[id]; }).length;
       document.getElementById('tot').textContent = all + ' / ' + ALL + ' vues';
-      document.getElementById('totbar').style.width = Math.round(all / ALL * 100) + '%';
       var lab = ['Toutes · ' + base.length, 'Non vues · ' + (base.length - nSeen), 'Vues · ' + nSeen];
       $vw.innerHTML = VIEWS.map(function (v, k) {
         return '<button data-v="' + v[0] + '" class="' + (v[0] === BR.view ? 'on' : '') + '" aria-pressed="' + (v[0] === BR.view) + '">' + lab[k] + '</button>';
@@ -735,15 +763,15 @@
           var gs = grp.filter(function (x) { return vm[x.id]; }).length;
           out += '<section data-g="' + cur + '"><div class="gh"><span>' + esc(THEMES[cur]) + '</span><span class="gc">' + gs + ' / ' + grp.length + '</span></div>';
         }
-        out += '<details class="it" data-id="' + q.id + '" data-t="' + q.t + '"><summary><span class="mk' + (vm[q.id] ? ' v' : '') + '" aria-hidden="true"></span><span class="tx"><b>' +
-          esc(q.s || q.q) + '</b><small>' + (q.s ? 'Situation' : 'Connaissance') + ' · <span data-st>' + (vm[q.id] ? 'Vue' : 'Non vue') + '</span></small></span></summary>' + answersHtml(q) + '</details>';
+        out += '<details class="it" data-id="' + q.id + '" data-t="' + q.t + '"><summary><span class="mk' + (vm[q.id] ? ' v' : '') + '" aria-hidden="true">' + icon('check') + '</span><span class="tx"><b>' +
+          esc(q.s || q.q) + '</b><span class="chips"><span class="chip kd">' + (q.s ? 'Situation' : 'Connaissance') + '</span>' + seenChip(vm[q.id]) + '</span></span></summary>' + answersHtml(q) + '</details>';
       });
       $l.innerHTML = out + '</section>';
       Array.prototype.forEach.call($l.querySelectorAll('details'), function (d) {
         d.addEventListener('toggle', function () {
           if (!d.open) return;
           markViewed(d.getAttribute('data-id'), true);   // ouvrir une carte la marque comme vue (sans redessiner la liste)
-          d.querySelector('.mk').className = 'mk v'; d.querySelector('[data-st]').textContent = 'Vue';
+          d.querySelector('.mk').className = 'mk v'; d.querySelector('[data-st]').outerHTML = seenChip(true);
           var sec = d.parentNode, all = sec.querySelectorAll('details');
           sec.querySelector('.gc').textContent = sec.querySelectorAll('.mk.v').length + ' / ' + all.length;
           counts();
