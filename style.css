@@ -398,11 +398,7 @@ details.it{margin-bottom:10px}
 .chip.vu{background:var(--okbg);color:var(--ok)}
 .chip.nv{background:var(--bg);color:var(--mut)}
 .chip.th{background:var(--warnbg);color:var(--warn);flex:none}
-.fiche .banner{height:96px;overflow:hidden;margin-bottom:8px}
 .views~.fchips{padding:8px 2px 10px 0}
-.fiche .banner svg{width:100%;height:100%}
-.fiche .banner svg svg{width:56px;height:56px}
-@media(prefers-color-scheme:dark){.fiche .banner{filter:brightness(.82)}}
 .fmeta{justify-content:flex-start;gap:6px;white-space:nowrap}
 .fprog{flex:1;min-width:20px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .fprog i{display:block;height:100%;background:var(--accent-solid)}
@@ -431,3 +427,5 @@ details.it{margin-bottom:10px}
 .lvsheet .box>b{font-size:18px}
 .lvsheet p{margin:2px 0 0;text-align:center;color:var(--mut);font-size:13px}
 .lvsheet .back{align-self:center}
+.fiche .banner{display:block;width:100%;height:auto;margin-bottom:8px;border-radius:var(--r-sm)}
+@media(prefers-color-scheme:dark){.fiche .banner{filter:brightness(.82)}}
