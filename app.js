@@ -17,14 +17,23 @@
     { id: 'cr', name: 'Carte de résident', tag: 'CR', ic: 'home', data: DATA },
     { id: 'nat', name: 'Naturalisation', tag: 'NAT', ic: 'target', data: window.DATA_NAT }
   ].filter(function (l) { return l.data; });
+  // Explication courte « À retenir » de chaque question de connaissance.
+  var EXPL = window.EXPL || {};
+  LEVELS.forEach(function (l) {
+    l.data.questions.forEach(function (q) {
+      var k = q.q.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+      if (!q.e && EXPL[k]) q.e = EXPL[k];
+    });
+  });
   var THEMES = DATA.themes;
-  var SITS = window.SITS || [];
+  var SITS_COMMON = window.SITS || [], SITS = SITS_COMMON;   // communes + propres au parcours
   var LV, QS, BYID;
   function lsKey(name, id) { return 'ec_' + name + (id === 'cr' ? '' : '_' + id); }
   function levelById(id) { return LEVELS.filter(function (l) { return l.id === id; })[0]; }
   function setLevel(id) {
     LV = levelById(id) || levelById('cr');
     QS = LV.data.questions;
+    SITS = SITS_COMMON.concat((window.SITS_PARCOURS || []).filter(function (x) { return x.lv === LV.id; }));
     BYID = {};
     QS.concat(SITS).forEach(function (q) { BYID[q.id] = q; });
     ['hist', 'wrong', 'stats', 'viewed', 'cards', 'srs', 'fav', 'today', 'examdate'].forEach(function (k) { LS[k] = lsKey(k, LV.id); });
@@ -198,15 +207,52 @@
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
+  // Un fichier importé n'est jamais recopié tel quel : chaque valeur est reconstruite selon le format attendu.
+  function cleanValue(name, v) {
+    var isDate = function (x) { return typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x); };
+    var isId = function (x) { return /^[A-Za-z0-9]{1,12}$/.test(String(x)); };
+    var num = function (x) { x = Math.floor(Number(x)); return x >= 0 && isFinite(x) ? x : 0; };
+    var obj = function (x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; };
+    var list = function (x) { return Array.isArray(x) ? x : []; };
+    var map = function (fn) {
+      var out = {}, src = obj(v);
+      Object.keys(src).forEach(function (id) { if (isId(id)) { var y = fn(src[id]); if (y !== undefined) out[id] = y; } });
+      return out;
+    };
+    if (name === 'welcome') return 1;
+    if (name === 'level') return levelById(v) ? v : undefined;
+    if (name === 'textsize') return Math.min(2, num(v));
+    if (name === 'days') return list(v).filter(isDate).slice(-400);
+    if (name === 'examdate') return isDate(v) ? v : undefined;
+    if (name === 'hist') return list(v).map(function (x) { x = obj(x); return { d: num(x.d), score: num(x.score), total: num(x.total), secs: num(x.secs) }; }).filter(function (x) { return x.total > 0; });
+    if (name === 'wrong' || name === 'fav') return list(v).filter(isId);
+    if (name === 'stats') return map(function (x) { x = obj(x); return { ok: num(x.ok), ko: num(x.ko) }; });
+    if (name === 'viewed') return map(function () { return 1; });
+    if (name === 'cards') return map(function (x) { return x === 'r' || x === 'm' ? x : undefined; });
+    if (name === 'srs') return map(function (x) { x = obj(x); return isDate(x.d) ? { s: Math.min(2, num(x.s)), d: x.d } : undefined; });
+    if (name === 'today') return isDate(obj(v).d) ? { d: v.d, n: num(v.n) } : undefined;
+  }
+  function cleanBackup(data) {
+    var out = {};
+    Object.keys(data).forEach(function (k) {
+      var m = /^ec_(welcome|level|textsize|days|(?:hist|wrong|stats|viewed|cards|srs|fav|today|examdate)(?=$|_csp$|_nat$))(?:_csp|_nat)?$/.exec(k);
+      if (!m || typeof data[k] !== 'string') return;
+      var v;
+      try { v = cleanValue(m[1], JSON.parse(data[k])); } catch (e) { return; }
+      if (v !== undefined) out[k] = JSON.stringify(v);
+    });
+    return out;
+  }
   function importData(file) {
     var r = new FileReader();
     r.onload = function () {
       var o = null;
       try { o = JSON.parse(r.result); } catch (e) {}
-      if (!o || o.app !== 'examen-civique' || !o.data) { alert('Ce fichier n’est pas une sauvegarde Examen civique.'); return; }
+      var clean = o && o.app === 'examen-civique' && o.data ? cleanBackup(o.data) : {};
+      if (!Object.keys(clean).length) { alert('Ce fichier n’est pas une sauvegarde Examen civique.'); return; }
       if (!confirm('Remplacer la progression de cet appareil par celle du fichier ?')) return;
       Object.keys(localStorage).filter(function (k) { return k.indexOf('ec_') === 0; }).forEach(function (k) { localStorage.removeItem(k); });
-      Object.keys(o.data).forEach(function (k) { if (k.indexOf('ec_') === 0 && typeof o.data[k] === 'string') localStorage.setItem(k, o.data[k]); });
+      Object.keys(clean).forEach(function (k) { localStorage.setItem(k, clean[k]); });
       location.reload();
     };
     r.readAsText(file);
