@@ -437,3 +437,10 @@ details.it{margin-bottom:10px}
 :root[data-fs="1"] :is(.opt span,.fiche .ans,.fans,.sit,.retain,.tx b,.ans.big){font-size:18px}
 :root[data-fs="2"] :is(.q,.ftitle){font-size:26px}
 :root[data-fs="2"] :is(.opt span,.fiche .ans,.fans,.sit,.retain,.tx b,.ans.big){font-size:21px}
+
+/* ===== Installation ===== */
+.winstall{border:0;background:none;color:#fff;font:inherit;font-weight:700;font-size:15px;min-height:40px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media(max-height:740px){.winstall{min-height:32px;font-size:14px;margin-top:-2px}}
+.installrow{margin-top:12px}.installrow .btn{width:100%;margin:0}
+.lvsheet .steps{margin:4px 0;padding-left:22px;display:flex;flex-direction:column;gap:10px;line-height:1.45}
+.steps .shr{width:20px;height:20px;vertical-align:-4px;color:var(--accent)}

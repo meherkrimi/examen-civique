@@ -318,6 +318,36 @@
     return { id: q.id, opts: opts, picked: null };
   }
 
+  // ---- Installation sur l'écran d'accueil ----------------------------------
+  var installEvt = null;   // fourni par Android / Chrome quand l'installation directe est possible
+  var installed = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); }
+  function installBtn(cls) { return installed ? '' : '<button class="' + cls + '" data-install>Installer l’application</button>'; }
+  function removeInstall() { Array.prototype.forEach.call(document.querySelectorAll('[data-install], .installrow'), function (el) { el.parentNode.removeChild(el); }); }
+  function installHelp() {
+    var share = '<svg class="i shr" viewBox="0 0 24 24" aria-label="Partager" role="img"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M7 11H5v10h14V11h-2"/></svg>';
+    var steps = isIOS()
+      ? ['Ouvrez cette page dans <b>Safari</b>.', 'Touchez <b>Partager</b> ' + share + ' en bas de l’écran.', 'Choisissez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.']
+      : ['Ouvrez le menu <b>⋮</b> du navigateur.', 'Choisissez <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>.', 'Confirmez.'];
+    var el = document.createElement('div');
+    el.id = 'lvsheet'; el.className = 'lvsheet';
+    el.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-labelledby="ih"><b id="ih">Installer l’application</b><ol class="steps">' +
+      steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
+      (isIOS() ? '<p>L’application installée démarre sans votre progression de Safari : exportez-la d’abord depuis Profil, puis importez-la.</p>' : '') +
+      '<button class="back" data-close>Fermer</button></div>';
+    $app.appendChild(el);
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-close]')) closeSheet(); });
+    el.querySelector('[data-close]').focus();
+  }
+  $app.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-install]')) return;
+    if (!installEvt) return installHelp();
+    var ev = installEvt; installEvt = null;   // l'événement ne sert qu'une fois
+    ev.prompt();
+  });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  window.addEventListener('appinstalled', function () { installed = true; installEvt = null; removeInstall(); });
+
   // ---- Écran de bienvenue (page d'accueil de l'app) -----------------------
   function welcome() {
     stopTimer(); S = null;
@@ -325,7 +355,7 @@
       '<div class="welcome"><img class="wbg" src="paris.svg" alt="Paris la nuit : la tour Eiffel illuminée et la Seine">' +
       '<div class="wui"><div class="wtitle"><h1>Examen civique</h1><p>Quel examen préparez-vous ?</p></div>' +
       '<div class="lvs" id="lvs" role="group" aria-label="Choisir le parcours"></div>' +
-      '<button class="cta" id="go">Commencer</button></div></div>'
+      '<button class="cta" id="go">Commencer</button>' + installBtn('winstall') + '</div></div>'
     );
     var $lvs = document.getElementById('lvs');
     function draw() {
@@ -489,6 +519,7 @@
     }
     h += '<div class="panel" style="margin-top:12px"><button class="li" id="wrong"' + (wrong.length ? '' : ' disabled') + '><span class="ic">' + icon('redo') + '</span><span class="tt"><b>Mes erreurs</b><small>' + (wrong.length ? wrong.length + ' à revoir' : 'Aucune erreur à revoir') + '</small></span>' + (wrong.length ? '<span class="ch">' + icon('chev') + '</span>' : '') + '</button></div>' +
       '<div class="panel" style="margin-top:12px"><button class="li" id="towelcome"><span class="ic">' + icon('home') + '</span><span class="tt"><b>Revenir à l’accueil</b><small>Choisir un autre parcours</small></span><span class="ch">' + icon('chev') + '</span></button></div>' +
+      (installed ? '' : '<div class="installrow">' + installBtn('btn') + '</div>') +
       settingsHtml() +
       '<button class="back" id="reset">Effacer ma progression</button>' +
       '<p class="note">Questions de connaissance officielles du ministère de l’Intérieur (liste ' + LV.tag + ').'+ '  Les bonnes réponses sont des suggestions pédagogiques de civiflash.fr (Licence Ouverte 2.0). Les mises en situation et les fausses réponses sont rédigées pour s’entraîner : elles ne sont pas officielles.</p>';
